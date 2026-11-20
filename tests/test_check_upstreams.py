@@ -29,6 +29,20 @@ def test_release_moved(reviewed: str, latest: str, compare: str, moved: bool) ->
     assert check_upstreams.release_moved(reviewed, latest, compare) is moved
 
 
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://api.github.com/repos/anthropics/claude-code/releases/latest", True),
+        ("https://pypi.org/pypi/api.github.com/json", False),
+        ("https://api.github.com.example.org/repos/x/y", False),
+        ("https://example.org/?next=https://api.github.com/", False),
+        ("http://api.github.com/repos/x/y", False),
+    ],
+)
+def test_github_token_goes_only_to_the_github_api(url: str, expected: bool) -> None:
+    assert check_upstreams.is_github_api(url) is expected
+
+
 def test_ci_installs_the_reviewed_claude_code() -> None:
     """CI validates the plugin with the Claude Code release upstreams.yaml says was reviewed."""
     import re

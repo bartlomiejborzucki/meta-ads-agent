@@ -29,6 +29,7 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -43,12 +44,18 @@ TIMEOUT = 30
 CAPABILITY_REFRESH_DAYS = 75
 
 
+def is_github_api(url: str) -> bool:
+    """True only for the GitHub API host, never for a URL that merely mentions it."""
+    parts = urllib.parse.urlsplit(url)
+    return parts.scheme == "https" and parts.hostname == "api.github.com"
+
+
 def fetch_json(url: str) -> Any | None:
     request = urllib.request.Request(  # noqa: S310 - fixed https hosts below
         url, headers={"Accept": "application/json", "User-Agent": "meta-ads-agent-upstream-check"}
     )
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    if token and "api.github.com" in url:
+    if token and is_github_api(url):
         request.add_header("Authorization", f"Bearer {token}")
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
