@@ -122,8 +122,8 @@ Worth doing immediately:
 ## 5. Releasing
 
 ```bash
-git tag -a v1.5.0 -m "meta-ads-agent 1.5.0"   # the version in pyproject.toml
-git push origin v1.5.0
+git tag -a v1.5.1 -m "meta-ads-agent 1.5.1"   # the version in pyproject.toml
+git push origin v1.5.1
 ```
 
 `.github/workflows/release.yml` then runs the full verification (with the SDK

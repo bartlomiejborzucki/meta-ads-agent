@@ -7,6 +7,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-11-30
+
 **Security fixes and an upstream review.** `MIGRATION: none required`.
 
 ### Security
@@ -1112,7 +1114,8 @@ through `ads_experiment_*`. Multi-account workflows. Scheduled reporting.
 **Ongoing.** Shrinking the fallback. Every capability Meta adds to its official
 MCP is one we delete.
 
-[Unreleased]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.3.0...v1.3.1
