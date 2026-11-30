@@ -64,6 +64,8 @@ temporary block becomes a longer one.
 | 100 / subcode 1487079 | Invalid budget | Usually a minor-unit mistake or below the account minimum. Check the currency offset. |
 | 100 / subcode 1885183 | Invalid creative spec | A required field for the creative type is missing. |
 | 100 / subcode 1487036 | Invalid targeting spec | Often `targeting` sent as an object where a JSON string is expected. |
+| 100 / subcode 3858800 | "Cannot delete content that is in use" - deleting a creative an ad still uses, even a PAUSED one (reported 2026-11-19 by a third-party server's measured notes) | Not retryable. Delete or archive the ad first only if the user asked for that; otherwise leave the creative. |
+| subcode 3858293 | "Image background generation feature is only available if you select a catalog" - `image_background_gen: OPT_IN` on a creative with no catalog (reported 2026-11-19, same source) | Send `OPT_OUT` for that feature, or build from a catalog. |
 | 400 | Malformed request | Usually a shape problem, not a value problem. |
 | 1443051 `ObjectStorySpecRedundant` | "Only one of image_url and image_hash ... video_data" - seen 2026-11-03 when `ads_create_ad` used a `creative_id` that `ads_create_creative` had made from an Instagram post (`source_instagram_media_id`) | Pass the post **inline** in `ads_create_ad`'s `creative`: `source_instagram_media_id`, `instagram_user_id`, `call_to_action`. That worked on the same post. |
 | 2446307 | Campaign spend cap below the minimum - seen 2026-11-03 for a PLN cap under 500 PLN; reported elsewhere for a USD cap under 100.00 | Raise `spend_cap` to at least 500 PLN (USD: 100.00, i.e. `10000` in minor units), or leave it out. Other currencies' minimums are not recorded here. |

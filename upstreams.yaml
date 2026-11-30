@@ -27,7 +27,7 @@
 # ---------------------------------------------------------------------------
 
 version: 1
-reviewed: 2026-11-11
+reviewed: 2026-11-30
 
 upstreams:
 
@@ -64,8 +64,8 @@ upstreams:
       .codex-plugin/plugin.json is validated structurally against the spec in
       .agents/skills/plugin-creator/references/plugin-json-spec.md.
     license: none declared at the repository root
-    reviewed_sha: d420d13
-    review_date: 2026-11-11
+    reviewed_sha: 981b02c
+    review_date: 2026-11-30
     integration_type: format
     affected_areas:
       - .codex-plugin/plugin.json
@@ -104,8 +104,8 @@ upstreams:
   - repo: anthropics/claude-plugins-official
     purpose: Marketplace schema and plugin-entry conventions.
     license: Apache-2.0
-    reviewed_sha: 43fd1f9
-    review_date: 2026-11-11
+    reviewed_sha: 0fbfda5
+    review_date: 2026-11-30
     integration_type: format
     affected_areas:
       - .claude-plugin/marketplace.json
@@ -135,8 +135,8 @@ upstreams:
       module, the write-vs-read pacing distinction, and the pinned secret
       scanner - all reimplemented.
     license: MIT
-    reviewed_sha: 39a194b
-    review_date: 2026-11-11
+    reviewed_sha: 34149c6
+    review_date: 2026-11-30
     integration_type: reference
     affected_areas:
       - src/meta_ads_agent/api/version.py

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "version": "1.5.0",
   "payload_root": "skills",
-  "digest": "bad8442e8c10e5b2150f45122aeb3944d713d34209a33068063ee342ade705e7",
+  "digest": "614ec58d3982bc17dc0efbd9e9faf5c4fcd5d5b73e1ab7bab6f33eb282741003",
   "skills": [
     "meta-ads-audiences",
     "meta-ads-audit",
@@ -127,8 +127,8 @@
     },
     {
       "path": "meta-ads-core/references/meta-errors.md",
-      "sha256": "a1152bb422da5f7d3dc77a5ec6124ada1885865ea9ab82ec681fccff6016fbbf",
-      "size": 6290
+      "sha256": "eb67f4b2903a00be6d7173d0856413ebd9711b6d173e790c4b208970f4eef8f3",
+      "size": 6849
     },
     {
       "path": "meta-ads-core/references/safety-policy.md",

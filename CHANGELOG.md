@@ -7,6 +7,29 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+**Security fixes and an upstream review.** `MIGRATION: none required`.
+
+### Security
+
+- `scripts/check_upstreams.py` sent `GH_TOKEN` to any URL that merely
+  contained `api.github.com`; it now sends it only to that https host
+  (CodeQL `py/incomplete-url-substring-sanitization`).
+- `uv.lock`: aiohttp 3.14.3 -> 3.14.5, certifi 2026.7.22 -> 2026.11.20
+  (drops the compromised emSign roots), multidict 6.9.0 -> 7.2.1. All three
+  are transitive; this closes every open Dependabot alert.
+
+### Changed
+
+- `meta-errors.md` records two creative codes reported by a third-party
+  server's measured notes (2026-11-19): `100/3858800`, deleting a creative an
+  ad still uses, and `3858293`, image background generation without a
+  catalog.
+- Upstream review 2026-11-30: `byadsco/meta-ads-mcp` (still Graph v26.0; no
+  change to the tools we name), `anthropics/claude-plugins-official` and
+  `openai/plugins` (no marketplace or manifest schema change). facebook-business
+  27.x is Graph v27 - an API migration, not taken here; it stays at 26.0.4.
+- `AGENTS.md` points agents at the contributor rules.
+
 ## [1.5.0] - 2026-11-11
 
 **A review, and the build done in code.** `MIGRATION: none required`. A review
