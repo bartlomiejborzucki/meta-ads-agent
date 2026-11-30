@@ -577,7 +577,7 @@ wheels = [
 
 [[package]]
 name = "facebook-business"
-version = "26.0.4"
+version = "27.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -587,9 +587,9 @@ dependencies = [
     { name = "requests" },
     { name = "six" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ad/54/2fc88483153483c754f54dbfc7c41a8e7fc5a49aa201dddca7a0172e85d8/facebook_business-26.0.4.tar.gz", hash = "sha256:3106c007e994814ab83e79c1f6079ac29c0c2ff0bef98351ed840cb5ae58cd1a", size = 783172, upload-time = "2026-11-05T19:19:31.683Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0b/1f/35a0471ab6425931f5e5596485cbf9165c081ca498ddd1db9bf68cba781d/facebook_business-27.0.1.tar.gz", hash = "sha256:e8110689205b41f001f87b72fa2e6552ff3f097e966c2846004568b2a72b2f1c", size = 788564, upload-time = "2026-11-21T05:00:45.725Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0b/04/2a60885b85124d934a8253cc141713c9477f77693b6bf0a3e58bc9dd9830/facebook_business-26.0.4-py3-none-any.whl", hash = "sha256:7cfea32145b969dd8c5f69a721d0831392dbec32081975c090ada7a375b006ac", size = 1672848, upload-time = "2026-11-05T19:19:29.994Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/09/b053cac4ab68e4d27c542d6aa6b00bf955fdafdb7f99f07363c3a4abf084/facebook_business-27.0.1-py3-none-any.whl", hash = "sha256:18a330d2e1cce2c724c776c78ab0488d697978d3bec314441075b5cd80aab9ec", size = 1695550, upload-time = "2026-11-21T05:00:44.035Z" },
 ]
 
 [[package]]
@@ -855,7 +855,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "facebook-business", marker = "extra == 'api'", specifier = ">=26.0,<27" },
+    { name = "facebook-business", marker = "extra == 'api'", specifier = ">=27.0,<28" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.11" },
     { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "version": "1.5.1",
   "payload_root": "skills",
-  "digest": "614ec58d3982bc17dc0efbd9e9faf5c4fcd5d5b73e1ab7bab6f33eb282741003",
+  "digest": "2b87bdce79434b2233b4e9ef18690bc92a95e1feb55785c9bd5e22bd55b4c16f",
   "skills": [
     "meta-ads-audiences",
     "meta-ads-audit",
@@ -47,8 +47,8 @@
     },
     {
       "path": "meta-ads-campaign/SKILL.md",
-      "sha256": "a4fbb1a4530295bb94bf1ceb476b4841c2a6ca95217291394b685371a9db1d26",
-      "size": 25619
+      "sha256": "ea42965ab6a72996b66fe0cb2c18b06f22acef4cbf2a5eade42a5fe0ef1bb551",
+      "size": 26082
     },
     {
       "path": "meta-ads-campaign/assets/campaign-plan.yaml",

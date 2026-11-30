@@ -43,13 +43,13 @@ class TestGraphApiVersion:
         assert graph_api_version() == DEFAULT_GRAPH_API_VERSION
 
     def test_environment_overrides_the_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(ENV_VAR, "v27.0")
-        assert graph_api_version() == "v27.0"
+        monkeypatch.setenv(ENV_VAR, "v28.0")
+        assert graph_api_version() == "v28.0"
 
     def test_an_explicit_argument_wins_over_the_environment(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv(ENV_VAR, "v27.0")
+        monkeypatch.setenv(ENV_VAR, "v28.0")
         assert graph_api_version("v25.0") == "v25.0"
 
     @pytest.mark.parametrize("bad", ["26.0", "v26", "latest", "v26.0.1", ""])

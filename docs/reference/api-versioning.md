@@ -5,7 +5,7 @@
 One place: `src/meta_ads_agent/api/version.py`.
 
 ```python
-DEFAULT_GRAPH_API_VERSION = "v26.0"   # tested against this release
+DEFAULT_GRAPH_API_VERSION = "v27.0"   # tested against this release
 OLDEST_SUPPORTED_VERSION  = "v24.0"   # Meta's window as of 2026-09-16
 ```
 
@@ -18,7 +18,7 @@ one of the reasons MCP-first is the default.
 ## Overriding
 
 ```bash
-export META_GRAPH_API_VERSION=v27.0
+export META_GRAPH_API_VERSION=v28.0
 ```
 
 Resolution order: explicit argument, then the environment variable, then the
@@ -28,15 +28,15 @@ default. Malformed values are rejected rather than passed through -
 
 ## The SDK major has to agree
 
-`facebook-business` majors track Graph API versions. `26.x` corresponds to
-`v26.0`. Setting `META_GRAPH_API_VERSION=v27.0` while running the 26.x SDK will
+`facebook-business` majors track Graph API versions. `27.x` corresponds to
+`v27.0`. Setting `META_GRAPH_API_VERSION=v28.0` while running the 27.x SDK will
 mostly work and will fail in whichever specific place the shapes diverged -
 which is a worse failure than a clean one, because it surfaces late.
 
 `pyproject.toml` pins one major:
 
 ```toml
-api = ["facebook-business>=26.0,<27"]
+api = ["facebook-business>=27.0,<28"]
 ```
 
 ## Upgrading

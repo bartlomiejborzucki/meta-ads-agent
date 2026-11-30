@@ -21,7 +21,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestParse:
     def test_the_shipped_example_parses(self) -> None:
         values = parse((Path(__file__).resolve().parents[1] / ".env.example").read_text())
-        assert values["META_GRAPH_API_VERSION"] == "v26.0"
+        assert values["META_GRAPH_API_VERSION"] == "v27.0"
         assert values["META_ACCESS_TOKEN"] == ""
 
     @pytest.mark.parametrize(

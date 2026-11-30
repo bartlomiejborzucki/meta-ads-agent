@@ -152,6 +152,13 @@ Decisions to make explicitly, and record why in the plan's `notes`:
   2026-11-03.
 - **Advantage settings** - state them. Meta may alter a creative
   automatically, and the user should not discover that from a preview.
+  Graph API v27.0 (released 2026-11-04; from the SDK 27.0.1 release notes,
+  not yet seen in a build here) turns two on for new objects unless sent:
+  product showcase, when a catalog product set closely matches the creative
+  (off: `product_extensions.enroll_status`), and device expansion, for a Sales
+  ad set targeting specific devices or operating systems (off:
+  `targeting.targeting_automation.individual_setting.device: 0`). Ask, and
+  record the answer.
 - **Deviations** - anything chosen against Meta's recommendation (manual
   placements, Advantage+ audience off, ...) goes in the plan's `deviations`
   with its reason. Ads Manager's per-campaign score drops for each, and the

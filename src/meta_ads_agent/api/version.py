@@ -17,9 +17,9 @@ import re
 
 from meta_ads_agent.errors import ConfigError
 
-# Graph/Marketing API version current when this release was tested (2026-09-16).
-# facebook-business 26.x is the matching SDK major.
-DEFAULT_GRAPH_API_VERSION = "v26.0"
+# Graph/Marketing API version current when this release was tested (2026-11-30).
+# facebook-business 27.x is the matching SDK major.
+DEFAULT_GRAPH_API_VERSION = "v27.0"
 
 # Oldest version Meta still supported at that date. Below this, calls fail.
 OLDEST_SUPPORTED_VERSION = "v24.0"

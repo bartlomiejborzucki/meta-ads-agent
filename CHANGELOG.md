@@ -7,6 +7,24 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+**Graph API v27.0.** `MIGRATION: reinstall the api extra` - only the
+deprecated API fallback uses the SDK; Meta's MCP versions itself.
+
+### Changed
+
+- The fallback's default Graph version is `v27.0` (was `v26.0`), and the
+  `api` extra pins `facebook-business>=27.0,<28` (was `<27`).
+  `META_GRAPH_API_VERSION=v26.0` still selects the old version until Meta
+  retires it. The SDK contract tests pass against 27.0.1; the fallback has
+  **not** been exercised against a live account on v27.
+- v27's breaking changes were checked against what the fallback calls
+  (creatives, media, deletion): it uses neither the catalog `/batch`
+  endpoint nor a lookalike spec. The audiences skill already sends a
+  lookalike without a country, as v27 requires.
+- `meta-ads-campaign` names the two settings v27 turns on for new objects
+  unless they are sent - product showcase and device expansion - with the
+  field that turns each off, so the user decides rather than finding out.
+
 ## [1.5.1] - 2026-11-30
 
 **Security fixes and an upstream review.** `MIGRATION: none required`.

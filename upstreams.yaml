@@ -40,9 +40,9 @@ upstreams:
       with processing polling - all of which we deliberately do not
       reimplement.
     license: Facebook Platform License (NOASSERTION on GitHub; not OSI-approved)
-    reviewed_version: 26.0.4
-    reviewed_release_date: 2026-11-05
-    review_date: 2026-11-11
+    reviewed_version: 27.0.1
+    reviewed_release_date: 2026-11-21
+    review_date: 2026-11-30
     integration_type: dependency
     vendored: false
     affected_areas:
@@ -51,7 +51,7 @@ upstreams:
       - pyproject.toml
     watch: releases
     notes: >
-      Majors track Graph API versions: 26.x corresponds to v26.0. An upgrade is
+      Majors track Graph API versions: 27.x corresponds to v27.0. An upgrade is
       an API migration, so Dependabot must not auto-merge it. Never vendor the
       source - the license permits use in connection with Meta's platform, not
       redistribution. The repository moved from facebook/ to meta/ in 2026;

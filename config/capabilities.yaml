@@ -27,7 +27,7 @@
 
 version: 1
 reviewed: 2026-11-04
-graph_api_version: v26.0
+graph_api_version: v27.0
 mcp_endpoint: https://mcp.facebook.com/ads
 
 # Tool names are recorded as hints for the agent, not as contracts. Meta can
