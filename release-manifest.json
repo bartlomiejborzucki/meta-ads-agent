@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "version": "1.5.1",
+  "version": "1.6.0",
   "payload_root": "skills",
   "digest": "2b87bdce79434b2233b4e9ef18690bc92a95e1feb55785c9bd5e22bd55b4c16f",
   "skills": [
