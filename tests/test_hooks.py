@@ -297,3 +297,61 @@ class TestPackaging:
             if line.startswith(("import ", "from "))
         }
         assert imported <= {"__future__", "json", "os", "re", "sys", "pathlib", "typing"}
+
+
+class TestActivationReason:
+    """ads_activate_entity's question says what this call would publish."""
+
+    def test_without_object_ids_it_warns_about_the_whole_subtree(self) -> None:
+        answer = run_hook("ads_activate_entity", {"entity_id": "12", "entity_type": "campaign"})
+        assert decision(answer) == "ask"
+        text = reason(answer)
+        assert "campaign 12 with no object_ids" in text
+        assert "whole subtree" in text
+        assert "list it in object_ids" in text
+
+    def test_with_object_ids_it_names_them(self) -> None:
+        answer = run_hook(
+            "ads_activate_entity",
+            {"entity_id": "12", "entity_type": "campaign", "object_ids": ["12", "13", "14"]},
+        )
+        assert decision(answer) == "ask"
+        assert "exactly 3 object(s): 12, 13, 14" in reason(answer)
+        assert "whole subtree" not in reason(answer)
+
+    def test_object_ids_as_a_json_string_are_read(self) -> None:
+        answer = run_hook("ads_activate_entity", {"entity_id": "12", "object_ids": '["12","13"]'})
+        assert "exactly 2 object(s): 12, 13" in reason(answer)
+
+    def test_an_empty_list_is_no_list(self) -> None:
+        answer = run_hook("ads_activate_entity", {"entity_id": "12", "object_ids": []})
+        assert "with no object_ids" in reason(answer)
+
+    def test_a_long_list_is_shortened(self) -> None:
+        ids = [str(n) for n in range(15)]
+        answer = run_hook("ads_activate_entity", {"entity_id": "0", "object_ids": ids})
+        assert "exactly 15 object(s)" in reason(answer)
+        assert "and 5 more" in reason(answer)
+
+    @pytest.mark.parametrize(
+        ("flag", "said"),
+        [
+            ("publish_as_active", "goes live"),
+            ("allow_partial_publish", "allow_partial_publish is set"),
+            ("ignore_validation_errors", "ignore_validation_errors is set"),
+        ],
+    )
+    def test_risky_flags_are_named(self, flag: str, said: str) -> None:
+        answer = run_hook(
+            "ads_activate_entity", {"entity_id": "1", "object_ids": ["1"], flag: True}
+        )
+        assert said in reason(answer)
+
+    def test_strict_mode_still_denies_it(self) -> None:
+        answer = run_hook(
+            "ads_activate_entity",
+            {"entity_id": "12", "object_ids": ["12"]},
+            env={"META_ADS_AGENT_HOOKS": "strict"},
+        )
+        assert decision(answer) == "deny"
+        assert "exactly 1 object(s)" in reason(answer)

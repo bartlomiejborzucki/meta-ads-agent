@@ -39,10 +39,16 @@ Marketing API's Insights edge returns:
 | `inline_link_clicks` | CTR, CPC, CVR, fatigue | link clicks, **not** clicks (all). `link_clicks` is accepted as a synonym |
 | `actions` | results, CVR, CPA | results are the `value` of the action whose `action_type` is `--result-event`. Meta leaves `actions` out of a day with none, so once any row in the export carries `actions`, a row without them counts as zero. Only an export with no `actions` anywhere makes results unknown |
 | `results` | results, when there are no `actions` | a plain count, if the agent already has one |
+| `action_values` | revenue, ROAS | the conversion value of the `--result-event` action type, in the account currency. Request it alongside `actions`. Without it anywhere in the export, revenue and ROAS are unknown, not zero |
+| `actions` with `landing_page_view` | landing page views, LPV rate | LPV rate is landing page views per link click, in percent. Unknown unless some row of the export carries a `landing_page_view` action |
+| `actions` with `video_view`, `video_thruplay_watched_actions` | hook rate, hold rate | hook rate is 3-second video views (`video_view`) over impressions; hold rate is ThruPlays over 3-second views, both in percent. An export with no video (an image ad) leaves them unknown |
 | `ad_id`, `adset_id`, `campaign_id` | fatigue (ad and ad set), coverage notes | |
 | `ad_name`, `adset_name`, `campaign_name` | display only | |
 | `publisher_platform`, `platform_position` | breakdown | from `breakdowns=publisher_platform,platform_position`; `breakdown` needs `publisher_platform` on every row |
 | `reach` | fatigue frequency | only from a row whose dates cover **exactly** the current window - see below |
+
+Once any row of an export carries one of the optional signals above, a row
+without it counts as zero for that day, the same rule as `actions`.
 
 Numbers may be strings or JSON numbers, and `null` in `spend`,
 `impressions` or `inline_link_clicks` is read as zero. Unknown fields are
@@ -90,3 +96,9 @@ prints the rules it used.
 | `min_conversions_for_decision` | 30 | compare (results, CVR, CPA) |
 | `ctr_decline_pct_for_fatigue` | 30 | fatigue: the CTR condition |
 | `target_frequency_ceiling` | not set | fatigue: the frequency condition; `unknown` until set |
+| `max_cpa_display` | not set | compare: the current window's CPA against it - `within`, `breached`, `unavailable` or `not_set`. Spend above it with no results is `breached` and `settled`: the first result would cost more than the ceiling |
+| `min_roas` | not set | compare: the current window's ROAS against it, with the same statuses. Needs `action_values` |
+
+Each threshold check also says whether the window met `min_conversions_for_decision`
+(`enough_volume`). Below the floor a breach is arithmetic, not yet evidence; the
+check reports where the number stands and leaves the decision to the user.

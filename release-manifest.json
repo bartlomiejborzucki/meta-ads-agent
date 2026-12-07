@@ -2,7 +2,7 @@
   "schema_version": 1,
   "version": "1.6.0",
   "payload_root": "skills",
-  "digest": "2b87bdce79434b2233b4e9ef18690bc92a95e1feb55785c9bd5e22bd55b4c16f",
+  "digest": "d83011607fcb93083d11bda3a31b7e1649592c35bfef750829558bafdaf1bee7",
   "skills": [
     "meta-ads-audiences",
     "meta-ads-audit",
@@ -197,8 +197,8 @@
     },
     {
       "path": "meta-ads-report/references/metrics-and-comparisons.md",
-      "sha256": "56a778422136bbba895d21e3157df0ffbadd5d7a8de9d395f2416d5db797665f",
-      "size": 7840
+      "sha256": "6a1f4b46b716df9cee0f6db2e765be57e9285db410bd0ee7c3cdaa143bcfeada",
+      "size": 8125
     },
     {
       "path": "meta-ads-research/SKILL.md",

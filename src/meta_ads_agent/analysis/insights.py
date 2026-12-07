@@ -61,6 +61,11 @@ class InsightRow(BaseModel):
         description="Result count for the optimised event, when the agent already has it",
     )
     actions: list[dict[str, Any]] = Field(default_factory=list)
+    action_values: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="Conversion value per action type, in the account currency",
+    )
+    video_thruplay_watched_actions: list[dict[str, Any]] = Field(default_factory=list)
     campaign_id: str | None = None
     adset_id: str | None = None
     ad_id: str | None = None
@@ -126,6 +131,22 @@ class InsightRow(BaseModel):
             return Decimal(0) if self.actions else self.results
         return self.results
 
+    def result_value(self, event: str | None) -> Decimal | None:
+        """Conversion value for *event*, from ``action_values``; None when not exported."""
+        if not event or not self.action_values:
+            return None
+        return _sum_of(self.action_values, event)
+
+    def action_total(self, action_type: str) -> Decimal:
+        """The count of one action type in ``actions``; zero when the row has none."""
+        return _sum_of(self.actions, action_type)
+
+    @property
+    def thruplays(self) -> Decimal:
+        return sum(
+            (_to_decimal(a.get("value")) for a in self.video_thruplay_watched_actions), Decimal(0)
+        )
+
     @property
     def level(self) -> str:
         """The most specific entity the row describes: ad, adset, campaign or account."""
@@ -142,6 +163,13 @@ class InsightRow(BaseModel):
 
     def entity_name(self, level: str) -> str | None:
         return {"campaign": self.campaign_name, "adset": self.adset_name, "ad": self.ad_name}[level]
+
+
+def _sum_of(entries: Iterable[dict[str, Any]], action_type: str) -> Decimal:
+    return sum(
+        (_to_decimal(a.get("value")) for a in entries if a.get("action_type") == action_type),
+        Decimal(0),
+    )
 
 
 def _to_decimal(value: object) -> Decimal:
@@ -235,6 +263,10 @@ class Totals:
     days_with_data: int
     reach: int | None = None
     window_impressions: int | None = None
+    revenue: Decimal | None = None
+    landing_page_views: Decimal | None = None
+    video_3s_views: Decimal | None = None
+    thruplays: Decimal | None = None
 
     @classmethod
     def of(
@@ -244,13 +276,19 @@ class Totals:
         event: str | None,
         window_reach_row: InsightRow | None = None,
         actions_reported: bool = False,
+        signals: Signals | None = None,
     ) -> Totals:
         """Sum *rows*.
 
         ``actions_reported`` says the export carries ``actions`` at all. Meta
         leaves ``actions`` out of a row with no actions that day, so in such an
         export a day without it had zero results - not an unknown number.
+
+        ``signals`` says which of the optional metrics the whole export carries
+        (see :class:`Signals`); without it, they are read off *rows* alone. A
+        metric the export never carries is unknown, not zero.
         """
+        seen = signals if signals is not None else Signals.of(rows, event=event)
         results_known = [
             Decimal(0)
             if (value := r.result_count(event)) is None and event and actions_reported
@@ -270,6 +308,22 @@ class Totals:
             days_with_data=len({d for r in rows for d in _dates(r)}),
             reach=window_reach_row.reach if window_reach_row else None,
             window_impressions=window_reach_row.impressions if window_reach_row else None,
+            revenue=(
+                sum((r.result_value(event) or Decimal(0) for r in rows), Decimal(0))
+                if seen.values
+                else None
+            ),
+            landing_page_views=(
+                sum((r.action_total(LANDING_PAGE_VIEW) for r in rows), Decimal(0))
+                if seen.landing_page_views
+                else None
+            ),
+            video_3s_views=(
+                sum((r.action_total(VIDEO_VIEW) for r in rows), Decimal(0))
+                if seen.video_views
+                else None
+            ),
+            thruplays=sum((r.thruplays for r in rows), Decimal(0)) if seen.thruplays else None,
         )
 
     @property
@@ -298,6 +352,39 @@ class Totals:
         return _ratio(self.spend, self.results)
 
     @property
+    def roas(self) -> Decimal | None:
+        """Conversion value over spend, as a multiple (2.5 means 2.5x)."""
+        if self.revenue is None:
+            return None
+        return _ratio(self.revenue, self.spend)
+
+    @property
+    def lpv_rate(self) -> Decimal | None:
+        """Landing page views per link click, in percent.
+
+        A low rate says people clicked and the page never loaded for them, or
+        the pixel did not fire: a question for the page and the tracking, not
+        the ad.
+        """
+        if self.landing_page_views is None:
+            return None
+        return _ratio(self.landing_page_views, self.link_clicks, 100)
+
+    @property
+    def hook_rate(self) -> Decimal | None:
+        """3-second video views over impressions, in percent."""
+        if self.video_3s_views is None:
+            return None
+        return _ratio(self.video_3s_views, self.impressions, 100)
+
+    @property
+    def hold_rate(self) -> Decimal | None:
+        """ThruPlays over 3-second video views, in percent."""
+        if self.thruplays is None or self.video_3s_views is None:
+            return None
+        return _ratio(self.thruplays, self.video_3s_views, 100)
+
+    @property
     def frequency(self) -> Decimal | None:
         """Only from a row covering the window; summed daily reach double-counts.
 
@@ -307,6 +394,38 @@ class Totals:
         if not self.reach:
             return None
         return _ratio(self.window_impressions or self.impressions, self.reach)
+
+
+# Meta's action types for a landing page view and a 3-second video view.
+LANDING_PAGE_VIEW = "landing_page_view"
+VIDEO_VIEW = "video_view"
+
+
+@dataclass(frozen=True, slots=True)
+class Signals:
+    """Which optional metrics an export carries at all.
+
+    Meta leaves an action out of a day that had none, so once any row of an
+    export carries one, a row without it counts as zero. An export where no
+    row carries it - an image ad has no video views; an export that did not
+    request ``action_values`` has no revenue - leaves the metric unknown.
+    """
+
+    values: bool = False
+    landing_page_views: bool = False
+    video_views: bool = False
+    thruplays: bool = False
+
+    @classmethod
+    def of(cls, rows: Iterable[InsightRow], *, event: str | None) -> Signals:
+        rows = list(rows)
+        types = {a.get("action_type") for r in rows for a in r.actions}
+        return cls(
+            values=bool(event) and any(r.action_values for r in rows),
+            landing_page_views=LANDING_PAGE_VIEW in types,
+            video_views=VIDEO_VIEW in types,
+            thruplays=any(r.video_thruplay_watched_actions for r in rows),
+        )
 
 
 def _ratio(

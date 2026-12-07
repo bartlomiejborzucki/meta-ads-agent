@@ -27,7 +27,7 @@ from meta_ads_agent.analysis import (
     pace_lifetime,
 )
 from meta_ads_agent.analysis.breakdown import Breakdown
-from meta_ads_agent.analysis.compare import Comparison
+from meta_ads_agent.analysis.compare import OPTIONAL_METRICS, Comparison, ThresholdCheck
 from meta_ads_agent.analysis.fatigue import FatigueReport
 from meta_ads_agent.analysis.insights import InsightRow, Totals
 from meta_ads_agent.analysis.pacing import DailyPacing, LifetimePacing
@@ -104,6 +104,8 @@ def run_compare(
             min_results=t.min_conversions_for_decision,
             attribution_days=attribution_days,
             level=level,
+            max_cpa=t.max_cpa_display,
+            min_roas=t.min_roas,
         )
     except MetaAdsAgentError as exc:
         fail(str(exc))
@@ -122,23 +124,80 @@ def run_compare(
         + (f", results = {result.result_event}" if result.result_event else "")
     )
     echo("")
-    echo(f"  {'metric':<12} {'previous':>14} {'current':>14} {'change':>9}  reading")
+    echo(f"  {'metric':<18} {'previous':>14} {'current':>14} {'change':>9}  reading")
     for change in result.changes.values():
-        places = 0 if change.metric in ("impressions", "link_clicks") else 2
+        if change.metric in OPTIONAL_METRICS and change.previous is change.current is None:
+            continue  # not in this export; --json still lists it
+        places = 0 if change.metric in ("impressions", "link_clicks", "landing_page_views") else 2
         echo(
-            f"  {change.metric:<12} {_q(change.previous, places):>14} "
+            f"  {change.metric:<18} {_q(change.previous, places):>14} "
             f"{_q(change.current, places):>14} "
             f"{(_q(change.pct, 1) + '%') if change.pct is not None else 'n/a':>9}  "
             f"{change.classification}"
         )
     if currency:
-        echo(f"  (spend, CPC, CPM and CPA in {currency}; CTR and CVR in percent)", "dim")
+        echo(
+            f"  (spend, revenue, CPC, CPM and CPA in {currency}; ROAS as a multiple; "
+            "CTR, CVR, LPV, hook and hold rates in percent)",
+            "dim",
+        )
+    _echo_thresholds(result, currency)
     if result.chain:
         echo("")
         echo(f"  chain     {result.chain}")
     for note in result.notes:
         echo(f"  ! {note}", "yellow")
     return 0
+
+
+_RULE_LABEL = {"max_cpa": "max CPA", "min_roas": "min ROAS"}
+
+
+def _echo_thresholds(result: Comparison, currency: str | None) -> None:
+    """The current window against the user's own CPA ceiling and ROAS floor."""
+    checks = [c for c in result.thresholds.values() if c.status != "not_set"]
+    if not checks:
+        return
+    echo("")
+    for check in checks:
+        label = _RULE_LABEL[check.rule]
+        if check.rule == "max_cpa":
+            limit, current = _money(check.limit, currency), _money(check.current, currency)
+        else:
+            limit, current = f"{_q(check.limit)}x", f"{_q(check.current)}x"
+        if check.settled:
+            line = (
+                f"{label:<9} {limit}: BREACHED - {_money(result.current.spend, currency)} "
+                "spent with no results, so the first result would cost more than the ceiling"
+            )
+        elif check.status == "unavailable":
+            if check.rule == "min_roas":
+                missing = "no conversion value in the export (request action_values)"
+            elif result.current.results == 0:
+                missing = (
+                    f"no results yet, and {_money(result.current.spend, currency)} "
+                    "spent is still under the ceiling"
+                )
+            else:
+                missing = "no results in the export (--result-event, actions)"
+            line = f"{label:<9} {limit}: unavailable - {missing}"
+        else:
+            line = f"{label:<9} {limit}: {check.status.upper()} at {current}"
+            if not check.enough_volume:
+                line += (
+                    f" (below the {result.min_results}-result floor: arithmetic, not yet evidence)"
+                )
+        echo(f"  {line}", *(("yellow",) if check.status == "breached" else ()))
+
+
+def _threshold_json(check: ThresholdCheck) -> dict[str, Any]:
+    return {
+        "limit": _num(check.limit),
+        "current": _num(check.current),
+        "status": check.status,
+        "enough_volume": check.enough_volume,
+        "settled": check.settled,
+    }
 
 
 def _totals_json(totals: Totals) -> dict[str, Any]:
@@ -154,6 +213,14 @@ def _totals_json(totals: Totals) -> dict[str, Any]:
         "cpa": _num(totals.cpa),
         "frequency": _num(totals.frequency),
         "days_with_data": totals.days_with_data,
+        "revenue": _num(totals.revenue, 2),
+        "roas": _num(totals.roas),
+        "landing_page_views": _num(totals.landing_page_views, 0),
+        "lpv_rate_pct": _num(totals.lpv_rate),
+        "video_3s_views": _num(totals.video_3s_views, 0),
+        "thruplays": _num(totals.thruplays, 0),
+        "hook_rate_pct": _num(totals.hook_rate),
+        "hold_rate_pct": _num(totals.hold_rate),
     }
 
 
@@ -186,6 +253,7 @@ def _comparison_json(result: Comparison) -> dict[str, Any]:
             }
             for name, c in result.changes.items()
         },
+        "thresholds": {name: _threshold_json(c) for name, c in result.thresholds.items()},
         "chain": result.chain,
         "comparable": result.comparable,
         "notes": result.notes,

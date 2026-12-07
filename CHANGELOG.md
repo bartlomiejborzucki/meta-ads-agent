@@ -7,6 +7,30 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `report compare` computes revenue and ROAS from `action_values`, landing
+  page views and the LPV rate (landing page views per link click), and the
+  video hook rate (3-second views over impressions) and hold rate (ThruPlays
+  over 3-second views). Each is unknown, never zero, when the export does not
+  carry what it is computed from; the human output leaves those rows out.
+  `--json` adds the matching keys to every totals object, so `report
+  breakdown` and `report fatigue` carry them too.
+- `report compare` checks the current window against `max_cpa_display` and
+  `min_roas` from `brand.yaml`, which until now only the skills read. Each
+  check is `within`, `breached`, `unavailable` or `not_set`, says whether the
+  window met `min_conversions_for_decision`, and marks spend above the CPA
+  ceiling with no results as a settled breach. It states where the numbers
+  stand; deciding what to do stays with the user (ADR-007).
+
+### Changed
+
+- The approval hook's question for `ads_activate_entity` now describes the
+  call: with `object_ids`, the objects it publishes; without them, that in
+  draft mode a staged campaign publishes its whole subtree. It also names
+  `publish_as_active`, `allow_partial_publish` and `ignore_validation_errors`
+  when they are set. The decision is unchanged: it still asks.
+
 ## [1.6.0] - 2026-11-30
 
 **Graph API v27.0.** `MIGRATION: reinstall the api extra` - only the

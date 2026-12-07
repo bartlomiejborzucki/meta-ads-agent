@@ -15,7 +15,10 @@ every rate from sums, applies the user's noise band and volume floors from
 `brand.yaml`, and labels each metric `signal`, `noise`, `insufficient`,
 `observed` or `unavailable`. It flags incomplete windows, entities live in only
 one window, and a current window still inside attribution, and reads the metric
-chain below off its labels. Input shape: <https://github.com/bartlomiejborzucki/meta-ads-agent/blob/master/docs/reference/report-input.md>.
+chain below off its labels. When the export carries them, it also computes
+revenue and ROAS (from `action_values`), landing page views per link click, and
+the video hook and hold rates; and it checks the current window against the
+user's `max_cpa_display` and `min_roas`, saying whether the volume floor was met. Input shape: <https://github.com/bartlomiejborzucki/meta-ads-agent/blob/master/docs/reference/report-input.md>.
 
 The rules are written out here so the result can be checked, and followed by
 hand when there is no CLI.

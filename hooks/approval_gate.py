@@ -49,7 +49,7 @@ _BUDGET_WORDS = ("budget", "bid_amount", "spend_cap")
 _DELIVERING_CREATES = {"ads_create_campaign", "ads_create_ad_set", "ads_create_ad"}
 
 # Tools decide() answers for from their arguments, before the class table.
-_OWN_RULE = {"ads_update_entity", "ads_boost_ig_post"}
+_OWN_RULE = {"ads_update_entity", "ads_boost_ig_post", "ads_activate_entity"}
 
 # Not on Meta's server as of 2026-11-11, so not in the class table. Kept by
 # name: if it comes back, the question must say what it uploads.
@@ -157,6 +157,46 @@ def _update_reason(tool: str, tool_input: Any) -> str:
     return "; ".join(parts) + "."
 
 
+def _ids(value: Any) -> list[str]:
+    """``object_ids`` as a list, whether Meta's MCP got a list or a JSON string."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            value = [value]
+    if not isinstance(value, list):
+        return []
+    return [str(v).strip() for v in value if str(v).strip()]
+
+
+def _activate_reason(tool: str, tool_input: Any) -> str:
+    args = tool_input if isinstance(tool_input, dict) else {}
+    target = f"{args.get('entity_type') or 'entity'} {args.get('entity_id') or '(no id)'}"
+    ids = _ids(args.get("object_ids"))
+    if ids:
+        shown = ", ".join(ids[:10]) + (f" and {len(ids) - 10} more" if len(ids) > 10 else "")
+        parts = [
+            f"{tool} is `activate`: on {target} it publishes staged drafts for exactly "
+            f"{len(ids)} object(s): {shown}"
+        ]
+    else:
+        parts = [
+            f"{tool} is `activate`: on {target} with no object_ids, outside draft "
+            "mode it turns that object on and starts delivery; in draft mode it "
+            "publishes staged drafts - "
+            "a staged campaign's whole subtree, including anything staged under it "
+            "that this session did not build. To publish only what you built, list "
+            "it in object_ids"
+        ]
+    if _truthy(args.get("publish_as_active")):
+        parts.append(f"publish_as_active is set, so {target} goes live")
+    for flag in ("allow_partial_publish", "ignore_validation_errors"):
+        if _truthy(args.get(flag)):
+            parts.append(f"{flag} is set; approve only if you have seen what it skips")
+    parts.append("it can spend money; approve only after previews and QA")
+    return "; ".join(parts) + "."
+
+
 def decide(payload: dict[str, Any], classes: dict[str, Any] | None) -> dict[str, Any] | None:
     """The hook's answer for one call, or None to stay silent."""
     match = _TOOL_NAME.match(str(payload.get("tool_name", "")))
@@ -176,6 +216,9 @@ def decide(payload: dict[str, Any], classes: dict[str, Any] | None) -> dict[str,
 
     if tool == "ads_update_entity":
         return _decision("ask", _update_reason(tool, tool_input))
+
+    if tool == "ads_activate_entity":
+        return _decision("ask", _activate_reason(tool, tool_input))
 
     if tool == "ads_boost_ig_post" and _truthy(
         tool_input.get("confirmed") if isinstance(tool_input, dict) else None

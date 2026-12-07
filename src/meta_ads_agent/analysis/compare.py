@@ -17,6 +17,12 @@ Classifications:
 ``observed``      a count (spend, impressions): shown, never "signal", because a
                   count moving is a fact rather than an estimate of anything
 ``unavailable``   no value in one window (no results event, no clicks, ...)
+
+The user's own ceilings from ``brand.yaml`` - ``max_cpa_display`` and
+``min_roas`` - are checked against the current window too (ADR-007's third
+category). The check states where the number stands against the user's rule
+and whether it rests on enough volume; what to do about it stays with the
+optimise skill and the user.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ from decimal import Decimal
 
 from meta_ads_agent.analysis.insights import (
     InsightRow,
+    Signals,
     Totals,
     Window,
     actions_reported,
@@ -44,11 +51,15 @@ DEFAULT_NOISE_BAND_PCT = Decimal(10)
 
 # Which floor protects which metric. Click-based rates need clicks; anything
 # with results in it needs results.
-_CLICK_METRICS = ("ctr", "cpc")
-_RESULT_METRICS = ("results", "cvr", "cpa")
-_COUNT_METRICS = ("spend", "impressions", "link_clicks")
-_RATE_METRICS = ("cpm", *_CLICK_METRICS, *_RESULT_METRICS)
+_CLICK_METRICS = ("ctr", "cpc", "lpv_rate")
+_RESULT_METRICS = ("results", "cvr", "cpa", "roas")
+_COUNT_METRICS = ("spend", "impressions", "link_clicks", "revenue", "landing_page_views")
+# Over impressions or 3-second views, which come in thousands: no floor, like CPM.
+_VIDEO_METRICS = ("hook_rate", "hold_rate")
+_RATE_METRICS = ("cpm", *_CLICK_METRICS, *_RESULT_METRICS, *_VIDEO_METRICS)
 METRICS = (*_COUNT_METRICS, *_RATE_METRICS)
+# Present only when the export carries what they are computed from.
+OPTIONAL_METRICS = ("revenue", "landing_page_views", "lpv_rate", "roas", *_VIDEO_METRICS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +78,26 @@ class MetricChange:
         return "up" if self.pct > 0 else "down"
 
 
+@dataclass(frozen=True, slots=True)
+class ThresholdCheck:
+    """The current window against one of the user's own ceilings.
+
+    ``status`` is ``not_set`` (no rule in brand.yaml), ``unavailable`` (no
+    value to check), ``within`` or ``breached``. ``enough_volume`` is False
+    when the window has fewer results than the decision floor: the number is
+    arithmetic, not yet evidence. ``settled`` is True when more volume cannot
+    change the answer - spend already above the CPA ceiling with no results,
+    since the first result would land above it too.
+    """
+
+    rule: str
+    limit: Decimal | None
+    current: Decimal | None
+    status: str
+    enough_volume: bool
+    settled: bool = False
+
+
 @dataclass(slots=True)
 class Comparison:
     current_window: Window
@@ -81,6 +112,7 @@ class Comparison:
     result_event: str | None
     notes: list[str] = field(default_factory=list)
     chain: str | None = None
+    thresholds: dict[str, ThresholdCheck] = field(default_factory=dict)
 
     @property
     def comparable(self) -> bool:
@@ -102,6 +134,8 @@ def compare_periods(
     attribution_days: int | None = None,
     as_of: _dt.date | None = None,
     level: str | None = None,
+    max_cpa: Decimal | float | None = None,
+    min_roas: Decimal | float | None = None,
 ) -> Comparison:
     """Compare two equal-length windows of daily rows.
 
@@ -125,11 +159,18 @@ def compare_periods(
     previous = current.before()
 
     band = Decimal(str(noise_band_pct))
+    signals = Signals.of(daily, event=result_event)
     now = Totals.of(
-        [r for r in daily if current.contains(r)], event=result_event, actions_reported=reported
+        [r for r in daily if current.contains(r)],
+        event=result_event,
+        actions_reported=reported,
+        signals=signals,
     )
     before = Totals.of(
-        [r for r in daily if previous.contains(r)], event=result_event, actions_reported=reported
+        [r for r in daily if previous.contains(r)],
+        event=result_event,
+        actions_reported=reported,
+        signals=signals,
     )
 
     changes = {
@@ -149,6 +190,9 @@ def compare_periods(
         min_clicks=min_clicks,
         min_results=min_results,
         result_event=result_event,
+        thresholds=check_thresholds(
+            now, max_cpa=max_cpa, min_roas=min_roas, min_results=min_results
+        ),
     )
     _coverage_notes(result, daily)
     _attribution_notes(result, attribution_days=attribution_days, as_of=as_of)
@@ -185,6 +229,43 @@ def _change(
     else:
         classification = "signal"
     return MetricChange(metric, previous, current, pct, classification)
+
+
+def check_thresholds(
+    totals: Totals,
+    *,
+    max_cpa: Decimal | float | None,
+    min_roas: Decimal | float | None,
+    min_results: int,
+) -> dict[str, ThresholdCheck]:
+    """Where *totals* stand against the user's CPA ceiling and ROAS floor."""
+    enough = totals.results is not None and totals.results >= min_results
+    out: dict[str, ThresholdCheck] = {}
+
+    cpa_limit = None if max_cpa is None else Decimal(str(max_cpa))
+    if cpa_limit is None:
+        out["max_cpa"] = ThresholdCheck("max_cpa", None, totals.cpa, "not_set", enough)
+    elif totals.results == 0 and totals.spend > cpa_limit:
+        # No CPA to compare, and none to come below the ceiling: one result
+        # would cost the whole spend so far.
+        out["max_cpa"] = ThresholdCheck(
+            "max_cpa", cpa_limit, None, "breached", enough, settled=True
+        )
+    elif totals.cpa is None:
+        out["max_cpa"] = ThresholdCheck("max_cpa", cpa_limit, None, "unavailable", enough)
+    else:
+        status = "breached" if totals.cpa > cpa_limit else "within"
+        out["max_cpa"] = ThresholdCheck("max_cpa", cpa_limit, totals.cpa, status, enough)
+
+    roas_limit = None if min_roas is None else Decimal(str(min_roas))
+    if roas_limit is None:
+        out["min_roas"] = ThresholdCheck("min_roas", None, totals.roas, "not_set", enough)
+    elif totals.roas is None:
+        out["min_roas"] = ThresholdCheck("min_roas", roas_limit, None, "unavailable", enough)
+    else:
+        status = "breached" if totals.roas < roas_limit else "within"
+        out["min_roas"] = ThresholdCheck("min_roas", roas_limit, totals.roas, status, enough)
+    return out
 
 
 def _value(totals: Totals, metric: str) -> Decimal | None:
