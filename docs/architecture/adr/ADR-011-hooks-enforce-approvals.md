@@ -55,12 +55,21 @@ enforces the approval classes in `config/capabilities.yaml`.**
 - No proxy, no service, no change to how the MCP is connected (ADR-006).
 
 **Bad, and accepted.**
-- **Codex can only refuse.** Codex loads the plugin's `hooks/hooks.json`
-  once the user trusts it in `/hooks`, but treats `ask` as a failed hook
-  and runs the call. The hook therefore turns every `ask` into `deny` when
-  its input looks like Codex's (`turn_id`, no `permission_mode`), or when
-  `META_ADS_AGENT_HOOKS=strict`. In Codex the user makes approval-class
-  changes themselves. *(Added 2026-10-14, after a Codex install.)*
+- **Codex can only refuse, and only Claude Code is asked.** Codex runs a
+  plugin's hooks once the user trusts them in `/hooks`, but treats `ask` as
+  a failed hook and runs the call; so would any host that cannot ask.
+  `.codex-plugin/plugin.json` therefore declares `hooks/codex-hooks.json`,
+  which Codex runs instead of `hooks/hooks.json` and which passes
+  `--strict`: Codex is known by the command it runs, not by its input. From
+  `hooks/hooks.json` the hook answers `ask` only when Claude Code started it,
+  which it tells by `CLAUDECODE=1` together with `CLAUDE_PROJECT_DIR` (the
+  shells of Claude Code's Bash tool carry the first, not the second), and
+  the input has no `turn_id`. Anything
+  else, and `META_ADS_AGENT_HOOKS=strict`, turns every `ask` into `deny`. A
+  host that copies Claude Code's hook environment as well as its plugin
+  layout cannot be told from it. In Codex the user makes approval-class
+  changes themselves. *(Added 2026-10-14, after a Codex install; host
+  identification revised 2026-12-08.)*
 - **Agents that read the skills as Markdown stay advisory.** The README says
   which host is which.
 - **The hook needs `python3` on `PATH`.** Without it the hook fails as a

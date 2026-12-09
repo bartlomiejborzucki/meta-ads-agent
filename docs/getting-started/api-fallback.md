@@ -31,9 +31,9 @@ pass the resulting `image_hash` or `video_id`.
 ## Install
 
 ```bash
-uv tool install "meta-ads-agent[api]"
+uv tool install "meta-ads-agent[api] @ git+https://github.com/bartlomiejborzucki/meta-ads-agent.git"
 # or
-pip install "meta-ads-agent[api]"
+pip install "meta-ads-agent[api] @ git+https://github.com/bartlomiejborzucki/meta-ads-agent.git"
 # or, from a clone:
 uv pip install -e ".[api]"
 ```

@@ -105,8 +105,10 @@ class ApiClient:
             raise ApiFallbackUnavailable(
                 "The Meta Business SDK is not installed. It is an optional "
                 "extra so that MCP-only installations stay credential-free:\n"
-                '  uv pip install "meta-ads-agent[api]"\n'
-                '  pip install "meta-ads-agent[api]"'
+                '  uv pip install "meta-ads-agent[api] @ '
+                'git+https://github.com/bartlomiejborzucki/meta-ads-agent.git"\n'
+                '  pip install "meta-ads-agent[api] @ '
+                'git+https://github.com/bartlomiejborzucki/meta-ads-agent.git"'
             ) from exc
         return FacebookAdsApi
 

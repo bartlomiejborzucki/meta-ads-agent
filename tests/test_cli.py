@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -93,6 +95,17 @@ class TestDoctor:
         assert check["status"] == "MISSING"
         assert "account connector" in check["detail"]
 
+    def test_the_sdk_hint_installs_from_the_project_repository(
+        self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The name is not published on PyPI; a bare "meta-ads-agent[api]"
+        # in the fix field would install whoever claims it there.
+        monkeypatch.setitem(sys.modules, "facebook_business", None)
+        _, out, _ = run(["doctor", "--json"], capsys)
+        check = next(c for c in json.loads(out)["checks"] if c["label"] == "Meta Business SDK")
+        assert check["status"] == "OPTIONAL"
+        assert "@ git+https://github.com/bartlomiejborzucki/meta-ads-agent.git" in check["fix"]
+
     def test_a_token_is_never_echoed(
         self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -106,6 +119,76 @@ class TestDoctor:
     ) -> None:
         _, out, _ = run(["doctor"], capsys)
         assert "meta-ads-agent init" in out
+
+    def test_a_host_binary_in_the_project_is_never_run(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # On Windows shutil.which looked in the current directory before PATH,
+        # so a claude.bat shipped in the project doctor ran in was executed.
+        # A relative PATH entry is the same directory by another name.
+        from meta_ads_agent.cli import doctor
+
+        planted = "claude.bat" if sys.platform == "win32" else "claude"
+        (tmp_path / "bin").mkdir()
+        for path in (tmp_path / planted, tmp_path / "bin" / planted):
+            path.write_text("planted\n", encoding="utf-8")
+            path.chmod(0o755)
+        monkeypatch.setenv("PATH", os.pathsep.join(["", os.curdir, "bin"]))
+        monkeypatch.setenv("PATHEXT", ".exe;.bat;.cmd")
+
+        def refuse(argv: list[str], **kwargs: object) -> None:
+            raise AssertionError(f"doctor ran {argv!r}")
+
+        monkeypatch.setattr(doctor.subprocess, "run", refuse)
+        assert doctor._find_host_binary("claude") is None
+        diagnosis = doctor.Diagnosis()
+        doctor._check_hosts(diagnosis)
+        hosts = {c.label: c.status for c in diagnosis.checks}
+        assert hosts["Claude Code CLI"] == "OPTIONAL"
+
+    def test_the_installed_host_binary_is_still_found(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from meta_ads_agent.cli import doctor
+
+        windows = sys.platform == "win32"
+        planted = tmp_path / ("claude.bat" if windows else "claude")
+        planted.write_text("planted\n", encoding="utf-8")
+        planted.chmod(0o755)
+        installed = tmp_path / "npm" / ("claude.cmd" if windows else "claude")
+        installed.parent.mkdir()
+        installed.write_text("installed\n", encoding="utf-8")
+        installed.chmod(0o755)
+        monkeypatch.setenv("PATH", os.pathsep.join([os.curdir, str(installed.parent)]))
+        monkeypatch.setenv("PATHEXT", ".exe;.bat;.cmd")
+        assert doctor._find_host_binary("claude") == str(installed)
+
+    def test_the_host_version_probe_does_not_run_in_the_project(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # An npm shim (claude.cmd) starts a bare "node", which cmd.exe looks
+        # for in the current directory first unless told not to.
+        import subprocess
+
+        from meta_ads_agent.cli import doctor
+
+        calls: list[tuple[list[str], dict[str, object]]] = []
+
+        def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            calls.append((argv, kwargs))
+            return subprocess.CompletedProcess(argv, 0, stdout="9.9.9 (Claude Code)\n", stderr="")
+
+        monkeypatch.setattr(doctor.subprocess, "run", fake_run)
+        binary = str(tmp_path / "npm" / "claude.cmd")
+        assert doctor._binary_version(binary) == "9.9.9 (Claude Code)"
+        ((argv, kwargs),) = calls
+        assert argv == [binary, "--version"]
+        assert kwargs["cwd"] == str(tmp_path / "npm")
+        env = kwargs["env"]
+        assert isinstance(env, dict)
+        assert env["NoDefaultCurrentDirectoryInExePath"] == "1"
+        assert env.get("PATH") == os.environ.get("PATH")
+        assert not kwargs.get("shell")
 
 
 class TestInit:

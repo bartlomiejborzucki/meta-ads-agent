@@ -105,6 +105,20 @@ class TestCredentials:
         with pytest.raises(ApiFallbackUnavailable, match=r"meta-ads-agent\[api\]"):
             ApiClient().connect()
 
+    def test_the_sdk_install_hint_never_resolves_the_name_on_pypi(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The name is not published on PyPI: a bare "meta-ads-agent[api]"
+        # would install whatever someone else registers there.
+        monkeypatch.setenv("META_ACCESS_TOKEN", FAKE_TOKEN)
+        monkeypatch.setitem(sys.modules, "facebook_business.api", None)
+        with pytest.raises(ApiFallbackUnavailable) as raised:
+            ApiClient().connect()
+        installs = [line for line in str(raised.value).splitlines() if "pip install" in line]
+        assert installs
+        for line in installs:
+            assert "@ git+https://github.com/bartlomiejborzucki/meta-ads-agent.git" in line
+
     def test_an_account_without_the_act_prefix_is_normalised(self, sdk: Recorder) -> None:
         assert ApiClient().account("1234567890").account_id == "act_1234567890"
 

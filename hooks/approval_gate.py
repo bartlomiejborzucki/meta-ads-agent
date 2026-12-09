@@ -15,9 +15,11 @@ server, with the call as JSON on stdin. It answers on stdout:
 Standard library only, and Python 3.8 or later (macOS ships 3.9), so it
 works without the optional CLI and with the system python3. It never writes
 the tool input anywhere. ``META_ADS_AGENT_HOOKS=0`` turns it off, and
-``META_ADS_AGENT_HOOKS=strict`` turns every ``ask`` into ``deny``. Under
-Codex, which loads plugin hooks once the user trusts them but cannot ask,
-strict is automatic. The design
+``META_ADS_AGENT_HOOKS=strict`` or ``--strict`` turns every ``ask`` into
+``deny``. It answers ``ask`` only where it can tell the host is Claude Code;
+on any other host every ``ask`` is a ``deny``. Codex, which loads plugin
+hooks once the user trusts them but cannot ask, runs it from
+hooks/codex-hooks.json with ``--strict``. The design
 and its limits are in docs/architecture/adr/ADR-011-hooks-enforce-approvals.md.
 """
 
@@ -285,25 +287,38 @@ def _strict(answer: dict[str, Any]) -> dict[str, Any]:
     return _decision(
         "deny",
         f"strict mode refuses what it would otherwise ask about. {reason} "
-        "To make this change, the user runs it with META_ADS_AGENT_HOOKS unset, "
-        "or makes it in Ads Manager.",
+        "To make this change, the user makes it in Ads Manager, or runs that "
+        "session with META_ADS_AGENT_HOOKS=0, which turns this hook off.",
     )
 
 
-def _host_cannot_ask(payload: Any) -> bool:
-    """Codex runs this hook from the plugin too, and cannot ask.
+def _host_can_ask(payload: Any) -> bool:
+    """True only when Claude Code, the one host that can ask, started this hook.
 
-    Its PreToolUse input carries ``turn_id`` and no ``permission_mode``;
-    Claude Code's carries ``permission_mode``. Mistaking one for the other
-    errs towards deny, which is the safe direction.
+    A host that cannot ask runs the call when a hook answers ``ask`` (Codex
+    does), so anything not positively Claude Code gets ``deny`` instead.
+    Claude Code sets ``CLAUDECODE=1`` in every subprocess it starts (an IDE
+    terminal may set it too), and ``CLAUDE_PROJECT_DIR`` in hook processes but
+    not in the shells of its Bash tool, so a host started from one of those
+    inherits the first and not the second. ``turn_id`` is Codex's; Claude
+    Code's PreToolUse input has none. Codex itself runs this hook from
+    hooks/codex-hooks.json with ``--strict``, so it does not depend on this.
     """
-    return isinstance(payload, dict) and "turn_id" in payload and "permission_mode" not in payload
+    return (
+        os.environ.get("CLAUDECODE", "").strip() == "1"
+        and bool(os.environ.get("CLAUDE_PROJECT_DIR", "").strip())
+        and isinstance(payload, dict)
+        and "turn_id" not in payload
+    )
 
 
 def main() -> int:
     mode = os.environ.get("META_ADS_AGENT_HOOKS", "").strip().lower()
     if mode in _DISABLED:
         return 0
+    # A host that cannot ask runs this hook from its own hooks file with
+    # --strict, so it is known by the command it runs, not by its input.
+    strict = mode == "strict" or "--strict" in sys.argv[1:]
     payload: Any = None
     try:
         payload = json.loads(sys.stdin.read())
@@ -326,9 +341,9 @@ def main() -> int:
         return 0
     try:
         answer = decide(payload, _load_classes())
-    except Exception as exc:  # any failure must still ask
+    except Exception as exc:  # any failure must still ask, or refuse below
         answer = _decision("ask", f"the approval hook could not check this call ({exc}).")
-    if answer is not None and (mode == "strict" or _host_cannot_ask(payload)):
+    if answer is not None and (strict or not _host_can_ask(payload)):
         answer = _strict(answer)
     if answer is not None:
         sys.stdout.write(json.dumps(answer))

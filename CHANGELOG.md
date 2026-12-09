@@ -7,6 +7,20 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **The approval hook could ask a host that cannot ask.** It told Codex from
+  Claude Code by a missing `permission_mode`, which Codex's PreToolUse input
+  carries, and Codex runs a call that a hook answers `ask` to: activation,
+  budget changes, live edits and deletes could go ahead unapproved. Codex
+  now runs `hooks/codex-hooks.json`, declared in `.codex-plugin/plugin.json`,
+  which passes `--strict`. From `hooks/hooks.json` the hook asks only when
+  Claude Code started it (`CLAUDECODE=1` and `CLAUDE_PROJECT_DIR` set, no
+  `turn_id` in the input) and refuses anywhere else. A refusal says to make
+  the change in Ads Manager or run the session with
+  `META_ADS_AGENT_HOOKS=0`. In Codex, trust the changed hook again in
+  `/hooks`; Codex skips it until then.
+
 ### Added
 
 - `report compare` computes revenue and ROAS from `action_values`, landing

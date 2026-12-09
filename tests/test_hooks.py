@@ -23,10 +23,32 @@ SERVER = "mcp__meta-ads__"
 # The hook runs on whatever python3 the user has - macOS ships 3.9 - so CI
 # also runs this file with META_ADS_HOOK_PYTHON pointing at Python 3.8.
 PYTHON = os.environ.get("META_ADS_HOOK_PYTHON") or sys.executable
+# What Claude Code gives a hook process; the hook asks only when it sees it.
+# run_hook gives it unless told otherwise, and hook_env drops it from the
+# environment the suite inherits (a Claude Code shell has CLAUDECODE=1).
+CLAUDE_CODE = {"CLAUDECODE": "1", "CLAUDE_PROJECT_DIR": str(REPO)}
+# What Codex gives one (its hooks documentation), and none of the above.
+CODEX = {
+    "PLUGIN_ROOT": str(REPO),
+    "PLUGIN_DATA": str(REPO),
+    "CLAUDE_PLUGIN_ROOT": str(REPO),
+    "CLAUDE_PLUGIN_DATA": str(REPO),
+}
+
+
+def hook_env(host: dict[str, str], extra: dict[str, str] | None = None) -> dict[str, str]:
+    base = {k: v for k, v in os.environ.items() if k not in CLAUDE_CODE}
+    return {**base, **host, **(extra or {})}
 
 
 def run_hook(
-    tool: str, tool_input: Any = None, *, raw: str | None = None, env: dict[str, str] | None = None
+    tool: str,
+    tool_input: Any = None,
+    *,
+    raw: str | None = None,
+    env: dict[str, str] | None = None,
+    host: dict[str, str] | None = None,
+    args: tuple[str, ...] = (),
 ) -> dict[str, Any] | None:
     payload = (
         raw
@@ -40,12 +62,12 @@ def run_hook(
         )
     )
     result = subprocess.run(  # noqa: S603
-        [PYTHON, "-I", str(HOOK)],
+        [PYTHON, "-I", str(HOOK), *args],
         input=payload,
         capture_output=True,
         text=True,
         check=False,
-        env={**os.environ, **(env or {})},
+        env=hook_env(CLAUDE_CODE if host is None else host, env),
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
@@ -267,8 +289,128 @@ class TestFailure:
             capture_output=True,
             text=True,
             check=True,
+            env=hook_env(CLAUDE_CODE),
         )
         assert json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"] == "ask"
+
+
+# Codex's PreToolUse input, as its hooks documentation lists the fields:
+# it carries permission_mode as well as turn_id and model.
+CODEX_INPUT = {
+    "session_id": "s1",
+    "turn_id": "t1",
+    "transcript_path": None,
+    "cwd": "/work",
+    "hook_event_name": "PreToolUse",
+    "model": "gpt-5-codex",
+    "permission_mode": "default",
+    "tool_name": SERVER + "ads_activate_entity",
+    "tool_use_id": "call_1",
+    "tool_input": {"entity_id": "12", "object_ids": ["12"]},
+}
+# The same call without Codex's own fields: Claude Code's shape, which any
+# other host can send as well.
+PLAIN_INPUT = {k: v for k, v in CODEX_INPUT.items() if k not in {"turn_id", "model"}}
+
+
+class TestHostThatCannotAsk:
+    """`ask` only for Claude Code; a host that cannot ask runs a call it is asked about."""
+
+    def test_codex_runs_its_own_hooks_file_with_strict(self) -> None:
+        codex = json.loads((REPO / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        assert codex["hooks"] == "./hooks/codex-hooks.json"
+        config = json.loads((REPO / codex["hooks"][2:]).read_text(encoding="utf-8"))
+        claude = json.loads((REPO / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        (entry,) = config["hooks"]["PreToolUse"]
+        assert entry["matcher"] == claude["hooks"]["PreToolUse"][0]["matcher"]
+        (hook,) = entry["hooks"]
+        assert hook["command"].split()[-1] == "--strict"
+        assert "/hooks/approval_gate.py" in hook["command"]
+        assert " -I " in hook["command"]
+
+    def test_claude_code_does_not_load_the_codex_file(self) -> None:
+        claude = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        assert "hooks" not in claude
+        assert "--strict" not in (REPO / "hooks" / "hooks.json").read_text(encoding="utf-8")
+
+    @pytest.mark.parametrize("host", [CODEX, CLAUDE_CODE, {}])
+    def test_the_codex_command_refuses_on_any_input(self, host: dict[str, str]) -> None:
+        # Codex is known by the command it runs, not by what its input carries.
+        for payload in (CODEX_INPUT, PLAIN_INPUT):
+            answer = run_hook("", raw=json.dumps(payload), host=host, args=("--strict",))
+            assert decision(answer) == "deny"
+            assert "exactly 1 object(s)" in reason(answer)
+
+    def test_the_codex_command_can_still_be_turned_off(self) -> None:
+        off = {"META_ADS_AGENT_HOOKS": "0"}
+        assert run_hook("ads_activate_entity", host=CODEX, env=off, args=("--strict",)) is None
+
+    @pytest.mark.parametrize(
+        "host",
+        [
+            CODEX,
+            {**CODEX, "CLAUDECODE": "1"},
+            {"CLAUDECODE": "1"},
+            {"CLAUDE_PROJECT_DIR": str(REPO)},
+            {"CLAUDECODE": "0", "CLAUDE_PROJECT_DIR": str(REPO)},
+            {"CLAUDECODE": "1", "CLAUDE_PROJECT_DIR": ""},
+            {},
+        ],
+    )
+    def test_a_host_not_known_as_claude_code_is_refused(self, host: dict[str, str]) -> None:
+        # Codex input with permission_mode, and input with no host field at
+        # all, from a host started from a Claude Code shell (CLAUDECODE=1
+        # inherited, no CLAUDE_PROJECT_DIR) or from anywhere else.
+        for payload in (CODEX_INPUT, PLAIN_INPUT):
+            answer = run_hook("", raw=json.dumps(payload), host=host)
+            assert decision(answer) == "deny", (host, payload)
+            assert "strict mode" in reason(answer)
+
+    def test_codex_input_is_refused_even_with_claude_codes_environment(self) -> None:
+        answer = run_hook("", raw=json.dumps(CODEX_INPUT), host=CLAUDE_CODE)
+        assert decision(answer) == "deny"
+
+    def test_claude_code_asks(self) -> None:
+        assert decision(run_hook("", raw=json.dumps(PLAIN_INPUT), host=CLAUDE_CODE)) == "ask"
+
+    def test_a_refusal_says_how_to_make_the_change(self) -> None:
+        answer = run_hook("ads_activate_entity", host=CODEX, args=("--strict",))
+        assert "Ads Manager" in reason(answer)
+        assert "META_ADS_AGENT_HOOKS=0" in reason(answer)
+
+    def test_a_deny_is_never_softened(self) -> None:
+        live = {"name": "x", "status": "ACTIVE"}
+        for host in (CLAUDE_CODE, CODEX, {}):
+            assert decision(run_hook("ads_create_campaign", live, host=host)) == "deny"
+
+    def test_silence_stays_silent(self) -> None:
+        for host in (CODEX, {}):
+            assert run_hook("ads_get_ad_accounts", host=host) is None
+            assert run_hook("ads_create_campaign", {"status": "PAUSED"}, host=host) is None
+
+    @pytest.mark.parametrize(
+        ("host", "expected"), [(CLAUDE_CODE, "ask"), (CODEX, "deny"), ({}, "deny")]
+    )
+    def test_a_hook_that_fails_asks_only_in_claude_code(
+        self, tmp_path: Path, host: dict[str, str], expected: str
+    ) -> None:
+        # A class table of the wrong shape makes decide() raise; the fallback
+        # `ask` must not reach a host that runs the call when asked.
+        copy = tmp_path / "approval_gate.py"
+        copy.write_text(HOOK.read_text(encoding="utf-8"), encoding="utf-8")
+        (tmp_path / "tool-classes.json").write_text('{"tools": []}', encoding="utf-8")
+        result = subprocess.run(  # noqa: S603
+            [PYTHON, "-I", str(copy)],
+            input=json.dumps({**PLAIN_INPUT, "tool_name": SERVER + "ads_delete_custom_audience"}),
+            capture_output=True,
+            text=True,
+            check=True,
+            env=hook_env(host),
+        )
+        assert result.stderr == ""
+        answer = json.loads(result.stdout)
+        assert decision(answer) == expected
+        assert "could not check this call" in reason(answer)
 
 
 class TestPackaging:

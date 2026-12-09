@@ -16,7 +16,10 @@ Nothing here contacts Meta, and no test needs credentials.
 
 from __future__ import annotations
 
+import builtins
+import io
 import json
+import os
 import stat
 import subprocess
 import sys
@@ -722,6 +725,58 @@ class TestUnsafeInputs:
         assert not live.is_symlink()
         assert (checkout / "SKILL.md").read_text(encoding="utf-8") == "developer copy\n"
 
+    @posix_only
+    def test_a_linked_backup_directory_is_refused_without_touching_its_target(
+        self, tmp_path: Path, target: InstallTarget, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A cloned repository ships a skill and a backup "directory" that links
+        # to the folder holding the clone. Pruning through it would delete the
+        # user's own directories there.
+        home = tmp_path / "home"
+        decoys = [home / name for name in ("a", "b", "c", "d", "e")]
+        for decoy in decoys:
+            decoy.mkdir(parents=True)
+            (decoy / "keep.txt").write_text("user data\n", encoding="utf-8")
+        target.root.mkdir(parents=True)
+        (target.root / "meta-ads-core").mkdir()
+        (target.root / "meta-ads-core" / "SKILL.md").write_text("shipped\n", encoding="utf-8")
+        state = InstallState.load(target.root)
+        state.backup_root.symlink_to(home, target_is_directory=True)
+
+        import meta_ads_agent.install.engine as engine
+
+        def never(*_args, **_kwargs):
+            raise AssertionError("wrote or pruned through the linked backup directory")
+
+        monkeypatch.setattr(engine, "_take_backup", never)
+        monkeypatch.setattr(engine, "_prune_backups", never)
+
+        source, m1 = make_release(tmp_path / "v1", "0.1.0", v1_files())
+        with pytest.raises(StateError, match="is a link"):
+            apply_install(plan_install(m1, source, target), source)
+
+        assert sorted(p.name for p in home.iterdir()) == ["a", "b", "c", "d", "e"]
+        for decoy in decoys:
+            assert (decoy / "keep.txt").read_text(encoding="utf-8") == "user data\n"
+        assert InstallState.load(target.root).in_progress is None
+
+    @posix_only
+    def test_pruning_never_deletes_through_a_linked_backup_directory(
+        self, tmp_path: Path, target: InstallTarget
+    ) -> None:
+        from meta_ads_agent.install.engine import _prune_backups
+
+        home = tmp_path / "home"
+        for name in ("a", "b", "c", "d", "e"):
+            (home / name).mkdir(parents=True)
+        target.root.mkdir(parents=True)
+        state = InstallState.load(target.root)
+        state.backup_root.symlink_to(home, target_is_directory=True)
+
+        _prune_backups(state)
+
+        assert sorted(p.name for p in home.iterdir()) == ["a", "b", "c", "d", "e"]
+
     def test_rollback_after_a_no_backup_update_does_not_downgrade(
         self, tmp_path: Path, target: InstallTarget, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -742,3 +797,115 @@ class TestUnsafeInputs:
         with pytest.raises(StateError, match="no backup of its own"):
             rollback(target)
         assert "core v2" in (target.root / "meta-ads-core" / "SKILL.md").read_text(encoding="utf-8")
+
+    @posix_only
+    def test_rollback_replaces_a_symlinked_state_file_without_following_it(
+        self, tmp_path: Path, target: InstallTarget, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A cloned tree can commit the state file as a dangling link (say, into
+        .git/hooks). Restoring the backup's state file must replace the link,
+        not write the backup's bytes to wherever it points."""
+        old, m1 = make_release(tmp_path / "v1", "0.1.0", v1_files())
+        install(m1, old, target)
+        new, m2 = make_release(tmp_path / "v2", "0.2.0", v2_files())
+        install(m2, new, target)  # leaves a backup of 0.1.0, state file included
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        escaped = outside / "post-merge"
+        state_path = InstallState(root=target.root).path
+        state_path.unlink()
+        state_path.symlink_to(os.path.relpath(escaped, target.root))
+
+        forbidden = os.path.realpath(escaped)
+
+        def refuse(opener):
+            def guarded(file, *args, **kwargs):
+                if isinstance(file, str | os.PathLike) and os.path.realpath(file) == forbidden:
+                    raise AssertionError(f"{file} was opened through the planted link")
+                return opener(file, *args, **kwargs)
+
+            return guarded
+
+        monkeypatch.setattr(builtins, "open", refuse(builtins.open))
+        monkeypatch.setattr(io, "open", refuse(io.open))
+        monkeypatch.setattr(os, "open", refuse(os.open))
+        rollback(target)
+        monkeypatch.undo()
+
+        assert not escaped.exists()
+        assert not state_path.is_symlink()
+        assert InstallState.load(target.root).version == "0.1.0"
+
+    @staticmethod
+    def _outside(base: Path, target: InstallTarget) -> set[str]:
+        return {
+            p.relative_to(base).as_posix()
+            for p in base.rglob("*")
+            if not p.is_relative_to(target.root)
+        }
+
+    @pytest.fixture
+    def guarded_backup(self, target: InstallTarget, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Fail, before a byte is copied, on a backup headed out of the target."""
+        import meta_ads_agent.install.engine as engine
+
+        real = engine._take_backup
+        backup_root = target.root / ".meta-ads-agent-backup"
+
+        def guarded(
+            root: Path, destination: Path, pre_update_state: bytes | None, known: set[str]
+        ) -> None:
+            if (
+                backup_root.is_symlink()
+                or destination.resolve().parent != target.root.resolve() / backup_root.name
+            ):
+                pytest.fail(f"backup written outside the target: {destination}")
+            real(root, destination, pre_update_state, known)
+
+        monkeypatch.setattr(engine, "_take_backup", guarded)
+
+    @pytest.mark.parametrize("version", ["x/../../../escaped", "x\\..\\..\\..\\escaped"])
+    def test_a_traversal_version_in_the_state_file_stays_in_the_backup_root(
+        self, tmp_path: Path, target: InstallTarget, guarded_backup: None, version: str
+    ) -> None:
+        old, m1 = make_release(tmp_path / "v1", "0.1.0", v1_files())
+        install(m1, old, target)
+        state_file = target.root / ".meta-ads-agent-install.json"
+        raw = json.loads(state_file.read_text(encoding="utf-8"))
+        raw["version"] = version
+        state_file.write_text(json.dumps(raw), encoding="utf-8")
+        new, m2 = make_release(tmp_path / "v2", "0.2.0", v2_files())
+        before = self._outside(tmp_path, target)
+
+        result = apply_install(plan_install(m2, new, target), new)
+
+        assert self._outside(tmp_path, target) == before
+        assert not (tmp_path / "escaped").exists()
+        assert result.backup is not None
+        assert result.backup.parent == target.root / ".meta-ads-agent-backup"
+        assert result.backup.name.endswith("-unversioned")
+        assert "core v1" in (result.backup / "meta-ads-core" / "SKILL.md").read_text("utf-8")
+        assert result.verification.complete
+
+    @posix_only
+    def test_a_symlinked_backup_root_is_refused_before_anything_is_written(
+        self, tmp_path: Path, target: InstallTarget, guarded_backup: None
+    ) -> None:
+        old, m1 = make_release(tmp_path / "v1", "0.1.0", v1_files())
+        install(m1, old, target)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        (target.root / ".meta-ads-agent-backup").symlink_to(elsewhere, target_is_directory=True)
+        new, m2 = make_release(tmp_path / "v2", "0.2.0", v2_files())
+        before = self._outside(tmp_path, target)
+
+        with pytest.raises(StateError, match=r"\.meta-ads-agent-backup is a link"):
+            apply_install(plan_install(m2, new, target), new)
+
+        assert self._outside(tmp_path, target) == before
+        assert list(elsewhere.iterdir()) == []
+        state = InstallState.load(target.root)
+        assert state.version == "0.1.0"
+        assert state.in_progress is None
+        assert "core v1" in (target.root / "meta-ads-core" / "SKILL.md").read_text("utf-8")

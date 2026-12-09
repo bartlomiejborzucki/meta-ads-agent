@@ -17,6 +17,7 @@ describes itself as mid-update and says which stage it stopped at.
 from __future__ import annotations
 
 import datetime as _dt
+import re
 import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -34,6 +35,7 @@ from meta_ads_agent.install.manifest import (
 from meta_ads_agent.install.state import RESERVED_NAMES, STATE_FILENAME, InstallState
 from meta_ads_agent.install.targets import InstallTarget
 from meta_ads_agent.locking import file_lock
+from meta_ads_agent.workspace import atomic_write
 
 # Enough history to undo a bad upgrade and the one before it, without turning
 # the skills directory into an archive.
@@ -225,6 +227,14 @@ def apply_install(
     existing_backup = _resume_backup(state)
     backup_dir = existing_backup
     if backup_dir is None and backup and _anything_installed(target.root, manifest):
+        if _backup_root_is_linked(state):
+            raise StateError(
+                f"{state.backup_root} is a link, not a directory of its own in "
+                f"{state.root}. Backups are written there and old ones pruned, and "
+                "through a link both would happen in whatever folder it points to. "
+                "Remove the link, or re-run with --no-backup. Nothing was changed "
+                "in the installation."
+            )
         backup_dir = _backup_path(state)
 
     # Snapshotted before the in-progress marker is written. A backup that
@@ -279,20 +289,48 @@ def _anything_installed(root: Path, manifest: ReleaseManifest) -> bool:
     return any((root / skill).is_dir() for skill in manifest.skills)
 
 
+# A version as a release writes it (1.6.0, 2.0.0rc1, 1.0.0+local): one path
+# component, never "..", never a separator.
+_SAFE_VERSION_LABEL = re.compile(r"[0-9A-Za-z][0-9A-Za-z._+-]*")
+
+
 def _backup_path(state: InstallState) -> Path:
-    """A directory that does not exist yet.
+    """A directory that does not exist yet, directly inside our backup root.
 
     Second-resolution timestamps collide when two upgrades run back to back -
     in a test suite constantly, on a real machine rarely, and a collision
     means copying into a directory that already holds a different backup.
+
+    The target may be a cloned repository, so neither the state file nor the
+    backup root in it is trusted: the recorded version names the backup only
+    when it is a plain version label, and a backup root that is a link, or a
+    destination that resolves anywhere else, is refused before anything is
+    written.
     """
     stamp = _dt.datetime.now(_dt.UTC).strftime("%Y%m%dT%H%M%SZ")
-    base = state.backup_root / f"{stamp}-{state.version or 'unversioned'}"
+    version = state.version
+    label = (
+        version
+        if isinstance(version, str) and _SAFE_VERSION_LABEL.fullmatch(version)
+        else "unversioned"
+    )
+    base = state.backup_root / f"{stamp}-{label}"
     candidate = base
     suffix = 1
     while candidate.exists():
         candidate = Path(f"{base}.{suffix}")
         suffix += 1
+    expected_parent = state.root.resolve() / state.backup_root.name
+    if (
+        state.backup_root.is_symlink()
+        or candidate.is_symlink()
+        or candidate.resolve().parent != expected_parent
+    ):
+        raise StateError(
+            f"{state.backup_root} is a link or leads outside {state.root}, so a "
+            "backup would be written somewhere else. Nothing was changed. Remove "
+            "it, then re-run the install."
+        )
     return candidate
 
 
@@ -325,8 +363,20 @@ def _take_backup(
         (destination / STATE_FILENAME).write_bytes(pre_update_state)
 
 
+def _backup_root_is_linked(state: InstallState) -> bool:
+    """Whether the backup directory leads somewhere other than the target.
+
+    The target can be a directory inside somebody else's repository, so an
+    entry there is not ours just because it has our name. A backup directory
+    that is a link (or a Windows junction) to, say, the user's home would have
+    the pruning below delete the user's own directories.
+    """
+    backup_root = state.backup_root
+    return backup_root.is_symlink() or backup_root.resolve().parent != state.root.resolve()
+
+
 def _prune_backups(state: InstallState) -> None:
-    if not state.backup_root.is_dir():
+    if not state.backup_root.is_dir() or _backup_root_is_linked(state):
         return
     backups = sorted((p for p in state.backup_root.iterdir() if p.is_dir()), reverse=True)
     for stale in backups[BACKUP_RETENTION:]:
@@ -421,7 +471,10 @@ def rollback(target: InstallTarget) -> Path:
             shutil.copytree(saved, destination, symlinks=True)
     saved_state = candidate / STATE_FILENAME
     if saved_state.is_file():
-        shutil.copy2(saved_state, state.path)
+        # Through a temporary file and os.replace, like every other state
+        # write: a link planted at the state path is replaced, never followed,
+        # so restoring it cannot create or overwrite a file outside the target.
+        atomic_write(state.path, saved_state.read_bytes().decode("utf-8"))
     else:  # pragma: no cover - a backup from before state files existed
         state.in_progress = None
         state.save()

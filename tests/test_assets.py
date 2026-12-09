@@ -6,8 +6,11 @@ must never upload the same bytes twice.
 
 from __future__ import annotations
 
+import json
 import shutil
+import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -340,3 +343,104 @@ class TestKindIsConfirmedNotAsserted:
         image = write_png(tmp_path / "still.png", 400, 400)
         with pytest.raises(ValidationError, match="looks like an image"):
             probe_asset(image, kind=AssetKind.VIDEO)
+
+
+# Names ffmpeg's tty demuxer claims: it turns printable text with one of these
+# extensions into a 640x400 "video".
+_TTY_EXTENSIONS = (".ans", ".art", ".asc", ".diz", ".ice", ".nfo", ".txt", ".vt")
+
+
+@pytest.fixture
+def fake_ffprobe(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[list[str]]:
+    """Stand in for ffprobe, modelling the behaviours the tests below are about.
+
+    ffmpeg reads a leading ``scheme:`` as a protocol, so ``concat:x.mp4`` and
+    ``file:x.mp4`` both open ``x.mp4``. It exits 0 on text starting with "["
+    (LRC lyrics, a subtitle track) and picks a demuxer partly by extension.
+    No real ffprobe runs, the working directory is the test's own, and the
+    test fails if anything opens a file outside that directory.
+    """
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        url = argv[-1]
+        scheme, colon, rest = url.partition(":")
+        name = rest if colon and scheme.isalpha() else url
+        head = Path(name).read_bytes()[:16]
+        if head[4:8] == b"ftyp" or head[:1] == b"\x47":  # ISO BMFF, or MPEG-TS sync
+            streams: list[dict[str, int]] = [{"width": 1920, "height": 1080}]
+        elif head[:1] == b"[":
+            streams = []  # LRC: a subtitle stream, which -select_streams v:0 drops
+        elif name.lower().endswith(_TTY_EXTENSIONS):
+            streams = [{"width": 640, "height": 400}]
+        else:
+            return subprocess.CompletedProcess(argv, 1, "", "Invalid data found")
+        return subprocess.CompletedProcess(argv, 0, json.dumps({"streams": streams}), "")
+
+    real_open = Path.open
+    root = tmp_path.resolve()
+
+    def confined_open(self: Path, *args: Any, **kwargs: Any) -> Any:
+        if not self.resolve().is_relative_to(root):
+            pytest.fail(f"opened {self}, outside the test's directory")
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", confined_open)
+    monkeypatch.setattr(
+        shutil, "which", lambda cmd, *a, **k: "/usr/bin/ffprobe" if cmd == "ffprobe" else None
+    )
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.chdir(tmp_path)
+    return calls
+
+
+@posix_only
+class TestFfprobeChecksTheUploadedFile:
+    """ffprobe's "this is a video" lets a file with an unrecognised header through,
+    so it must check the very file that gets uploaded, under the name the
+    extension gate saw. ("concat:x" is not a valid Windows file name.)
+    """
+
+    def test_a_protocol_prefixed_name_is_not_probed_as_another_file(
+        self, fake_ffprobe: list[list[str]], tmp_path: Path
+    ) -> None:
+        # A real video beside a text file whose name ffmpeg would read as
+        # "concatenate hero.mp4".
+        (tmp_path / "hero.mp4").write_bytes(b"\x00\x00\x00\x18ftypisom" + b"\x00" * 256)
+        (tmp_path / "concat:hero.mp4").write_text("not a video, just some notes\n")
+        with pytest.raises(ValidationError, match="cannot confirm"):
+            probe_asset("concat:hero.mp4", kind=AssetKind.VIDEO)
+        assert fake_ffprobe[-1][-1] == f"file:{Path.cwd() / 'concat:hero.mp4'}"
+
+    def test_a_video_named_symlink_to_text_is_probed_under_its_own_name(
+        self, fake_ffprobe: list[list[str]], tmp_path: Path
+    ) -> None:
+        # Probed under the target's .txt name, the tty demuxer would call this
+        # text a video and it would pass the .mp4 gate.
+        notes = tmp_path / "notes.txt"
+        notes.write_text("not a video, just some notes\n")
+        link = tmp_path / "hero.mp4"
+        link.symlink_to(notes)
+        with pytest.raises(ValidationError, match="cannot confirm"):
+            probe_asset(link, kind=AssetKind.VIDEO)
+        assert fake_ffprobe[-1][-1] == f"file:{link}"
+
+    def test_ffprobe_succeeding_without_a_video_stream_is_not_confirmation(
+        self, fake_ffprobe: list[list[str]], tmp_path: Path
+    ) -> None:
+        settings = tmp_path / "settings.mp4"
+        settings.write_text("[default]\nregion = test\n")
+        with pytest.raises(ValidationError, match="cannot confirm"):
+            probe_asset(settings, kind=AssetKind.VIDEO)
+        assert len(fake_ffprobe) == 1
+
+    def test_a_container_only_ffprobe_recognises_is_still_a_video(
+        self, fake_ffprobe: list[list[str]], tmp_path: Path
+    ) -> None:
+        # MPEG-TS has no header this module parses; ffprobe confirms it.
+        clip = tmp_path / "clip.mp4"
+        clip.write_bytes(b"\x47" + b"\x00" * 187)
+        probe = probe_asset(clip, kind=AssetKind.VIDEO)
+        assert (probe.kind, probe.width, probe.height) == (AssetKind.VIDEO, 1920, 1080)
+        assert [argv[-1] for argv in fake_ffprobe] == [f"file:{clip}"] * 2

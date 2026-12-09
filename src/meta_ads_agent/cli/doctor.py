@@ -258,17 +258,53 @@ def _check_installation(diagnosis: Diagnosis) -> None:
 
 def _check_hosts(diagnosis: Diagnosis) -> None:
     for name, binary in (("Claude Code", "claude"), ("Codex", "codex")):
-        path = shutil.which(binary)
+        path = _find_host_binary(binary)
         if not path:
             diagnosis.add(f"{name} CLI", "OPTIONAL", "not detected on PATH")
             continue
         diagnosis.add(f"{name} CLI", "OK", f"{path} {_binary_version(path)}".strip())
 
 
+def _find_host_binary(name: str) -> str | None:
+    """The absolute path of ``name`` in an absolute PATH entry, or None.
+
+    Not ``shutil.which``: on Windows it looks in the current directory before
+    PATH (always, before Python 3.12) and returns a relative ``.\\claude.BAT``
+    - a file any project ``doctor`` runs in can ship. A relative PATH entry
+    ('', '.', 'bin') names the current directory too, so it is skipped.
+    """
+    if sys.platform == "win32":
+        pathext = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        names = [name + ext for ext in pathext.split(";") if ext]
+    else:
+        names = [name]
+    for entry in os.environ.get("PATH", os.defpath).split(os.pathsep):
+        if not os.path.isabs(entry):
+            continue
+        for candidate in names:
+            path = os.path.join(entry, candidate)
+            if os.path.isfile(path) and os.access(path, os.X_OK):
+                return path
+    return None
+
+
 def _binary_version(path: str) -> str:
+    # Run from the binary's own folder, not the project doctor was started
+    # in, with NoDefaultCurrentDirectoryInExePath set: an npm shim
+    # (claude.cmd, codex.cmd) starts a bare "node", which cmd.exe otherwise
+    # looks for in the current directory first. Both only matter on Windows.
+    flag = "NoDefaultCurrentDirectoryInExePath"
+    env = {k: v for k, v in os.environ.items() if k.upper() != flag.upper()}
+    env[flag] = "1"
     try:
-        result = subprocess.run(  # noqa: S603 - absolute path from which(), fixed argv
-            [path, "--version"], capture_output=True, text=True, timeout=10, check=False
+        result = subprocess.run(  # noqa: S603 - absolute path, fixed argv, no shell
+            [path, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            cwd=os.path.dirname(path) or None,
+            env=env,
         )
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -364,7 +400,12 @@ def _check_fallback(diagnosis: Diagnosis) -> None:
         f"facebook-business {sdk_version}"
         if sdk_present
         else "not installed - only needed for the API fallback",
-        None if sdk_present else 'uv pip install "meta-ads-agent[api]"',
+        # From the project's own repository: the name is not published on
+        # PyPI, so a bare "meta-ads-agent[api]" installs whoever claims it.
+        None
+        if sdk_present
+        else 'uv pip install "meta-ads-agent[api] @ '
+        'git+https://github.com/bartlomiejborzucki/meta-ads-agent.git"',
     )
 
     from meta_ads_agent import envfile

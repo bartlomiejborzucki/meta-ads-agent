@@ -25,8 +25,9 @@ Copyright (c) Meta Platforms, Inc. and affiliates. Licensed under the Facebook P
 License, which is **not** an OSI-approved open-source license. It permits use in connection
 with Meta's platform, which is this project's only use of it.
 
-It is an **optional extra** (`pip install "meta-ads-agent[api]"`). A default installation that
-uses only the official Ads MCP does not install it. It is never vendored, never redistributed,
+It is an **optional extra**
+(`pip install "meta-ads-agent[api] @ git+https://github.com/bartlomiejborzucki/meta-ads-agent.git"`).
+A default installation that uses only the official Ads MCP does not install it. It is never vendored, never redistributed,
 and its source is never copied into this repository.
 
 ## Reimplemented ideas

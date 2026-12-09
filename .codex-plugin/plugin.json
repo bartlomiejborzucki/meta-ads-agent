@@ -19,6 +19,7 @@
     "mcp"
   ],
   "skills": "./skills",
+  "hooks": "./hooks/codex-hooks.json",
   "interface": {
     "displayName": "Meta Ads Agent",
     "shortDescription": "Run Meta Ads safely from your agent",

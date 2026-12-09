@@ -147,13 +147,13 @@ def probe_asset(path: Path | str, *, kind: AssetKind | None = None) -> AssetProb
 
     # Unrecognised container with a video extension: ask ffprobe rather than
     # trusting the filename. An unusual-but-real container should work, and a
-    # text file named .mp4 should not.
-    if (
-        detected is None
-        and target.suffix.lower() in VIDEO_EXTENSIONS
-        and _ffprobe(target) is not None
-    ):
-        detected = AssetKind.VIDEO
+    # text file named .mp4 should not. ffprobe exits 0 on some input that is
+    # not video at all (text opens as a subtitle track), so only a video stream
+    # with dimensions counts as confirmation.
+    if detected is None and target.suffix.lower() in VIDEO_EXTENSIONS:
+        confirmation = _ffprobe(target)
+        if confirmation is not None and confirmation[0] and confirmation[1]:
+            detected = AssetKind.VIDEO
 
     if kind is not None and detected is not kind:
         # An explicitly requested kind must be CONFIRMED by the file's own
@@ -365,7 +365,13 @@ def _ffprobe(path: Path) -> tuple[int | None, int | None, float | None] | None:
                 "format=duration",
                 "-of",
                 "json",
-                str(path),
+                # ffprobe reads a leading "proto:" as a URL scheme, so a bare
+                # name like "concat:hero.mp4" would make it probe hero.mp4, not
+                # the file we upload. "file:" plus an absolute path names this
+                # exact file. Deliberately not resolved: ffprobe partly picks a
+                # demuxer by extension, and the name it sees must keep the one
+                # probe_asset gated on, not a symlink target's.
+                "file:" + str(path.absolute()),
             ],
             capture_output=True,
             text=True,
