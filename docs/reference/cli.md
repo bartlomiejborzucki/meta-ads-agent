@@ -338,8 +338,12 @@ meta-ads-agent verify AFTER.json --before BEFORE.json [--intended FIELDS]
 
 Compares objects read back from Meta (`ads_get_ad_entities`, saved as JSON,
 with `targeting` requested for ad sets) with what was meant to be there. It
-calls nothing. The input can be one object, a list, `{"data": [...]}`, or
+calls nothing. The input can be the connector's answer as saved
+(`{"ad_entities": "<JSON>"}`), one object, a list, `{"data": [...]}`, or
 lists under `campaigns`, `ad_sets` and `ads`; `targeting` may be a JSON string.
+Lists written as `{"0": ..., "1": ...}` are read as lists, and a budget read
+as `{"value": "40", "unit": "PLN"}` as minor units - by the account's
+`currency_offset` when it is cached, otherwise by the built-in table.
 
 - **`--plan`**, after a build or a publish. Every value the plan sets - the
   same arguments `plan-calls` would send: each targeting key, budgets,
@@ -355,6 +359,10 @@ lists under `campaigns`, `ad_sets` and `ads`; `targeting` may be a JSON string.
   `--intended` (`end_time`, `publisher_platforms`, `targeting.age_range`) may
   differ; any other difference is an error. An intended field that did not
   change is a warning - the edit may be staged in a draft, not yet published.
+  Targeting keys Meta computes itself (`effective_*`, `page_types`,
+  `targeting_optimization`, `dt_consolidation_state`,
+  `expanded_implicit_custom_audiences`) are not compared, and the campaign's
+  `stop_time` may move with an intended `end_time`.
 
 Values are compared as values: `"4000"` equals `4000`, list order does not
 matter, timestamps compare as instants. `--record SLUG` keeps the read in that

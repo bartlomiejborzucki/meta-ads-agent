@@ -32,9 +32,11 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from meta_ads_agent.errors import CurrencyError
 from meta_ads_agent.mcp_calls import compile_calls
 from meta_ads_agent.models.plan import CampaignPlanDocument
 from meta_ads_agent.models.state import CampaignState, Readback
+from meta_ads_agent.money import offset_for
 from meta_ads_agent.validation.account import AccountContext
 
 # Ad set fields compared besides targeting, as the read returns them.
@@ -80,7 +82,29 @@ _CAMPAIGN_ARGS = {
 }
 
 
+# Targeting keys Meta computes from the rest of the spec. A placement edit
+# rewrites every ``effective_*`` list and ``page_types`` (seen 2026-12), and an
+# edit under Advantage+ Audience came back with ``targeting_optimization``
+# that was never sent. They follow the edit; they are not part of it.
+_DERIVED_TARGETING = frozenset(
+    {
+        "page_types",
+        "targeting_optimization",
+        "dt_consolidation_state",
+        "expanded_implicit_custom_audiences",
+    }
+)
+# A campaign's ``stop_time`` moved with its ad set's ``end_time`` (2026-12).
+_FOLLOWS = {"end_time": frozenset({"stop_time"})}
+
+
+def _is_derived(key: str) -> bool:
+    return key.startswith("effective_") or key in _DERIVED_TARGETING
+
+
 def _is_placement_key(key: str) -> bool:
+    if key.startswith("effective_"):
+        return False
     return key == "publisher_platforms" or key.endswith("_positions")
 
 
@@ -149,21 +173,76 @@ class Entities:
         return {str(e["id"]): e for e in (*self.campaigns, *self.ad_sets, *self.ads) if e.get("id")}
 
 
-def parse_entities(raw: Any) -> Entities:
+_WRAPPERS = ("ad_entities", "data", "campaigns", "ad_sets", "adsets", "ads")
+# What only one level of the hierarchy carries, for a read that names no level.
+_AD_SET_MARKS = ("targeting", "end_time", "optimization_goal", "billing_event")
+_CAMPAIGN_MARKS = ("objective", "stop_time", "buying_type", "special_ad_categories")
+_AD_MARKS = ("adset_id", "creative", "creative_id")
+
+
+def _as_lists(value: Any) -> Any:
+    """Lists the connector returned as ``{"0": ..., "1": ...}``, as lists again.
+
+    The live read of 2026-12 gave ``"publisher_platforms": {"0": "facebook",
+    "1": "instagram"}`` and the same for every list in ``targeting``; the
+    draft read of the same ad set gave real lists.
+    """
+    if isinstance(value, list):
+        return [_as_lists(item) for item in value]
+    if isinstance(value, dict):
+        if value and all(isinstance(k, str) and k.isdigit() for k in value):
+            order = sorted(value, key=int)
+            if [int(k) for k in order] == list(range(len(order))):
+                return [_as_lists(value[k]) for k in order]
+        return {k: _as_lists(v) for k, v in value.items()}
+    return value
+
+
+def _minor_units(value: Any, currency_offset: int | None) -> Any:
+    """A money object (``{"value": "40", "unit": "PLN"}``) as minor units.
+
+    A read gives budgets in display units with the currency; ``plan-calls``
+    sends minor units. The account's own offset, when known, outranks the table.
+    """
+    if not isinstance(value, dict) or not {"value", "unit"} <= set(value):
+        return value
+    if set(value) - {"value", "unit", "formatted"}:
+        return value
+    amount = _number(value["value"])
+    if amount is None or not isinstance(value["unit"], str):
+        return value
+    try:
+        offset = currency_offset or offset_for(value["unit"])
+    except CurrencyError:
+        # An unknown currency stays as read: a guessed scale is a 100x error.
+        return value
+    minor = amount * offset
+    return str(int(minor)) if minor == minor.to_integral_value() else str(minor)
+
+
+def parse_entities(raw: Any, *, currency_offset: int | None = None) -> Entities:
     """Campaigns, ad sets and ads from a saved read, in whatever wrapping it came.
 
-    Accepts one object, a list, ``{"data": [...]}``, or an object whose lists
-    sit under ``campaigns`` / ``ad_sets`` / ``adsets`` / ``ads``. ``targeting``
-    and ``promoted_object`` may be JSON strings, as Meta's tools pass them.
+    Accepts one object, a list, ``{"data": [...]}``, an object whose lists sit
+    under ``campaigns`` / ``ad_sets`` / ``adsets`` / ``ads``, and the connector's
+    own answer, ``{"ad_entities": "<JSON>"}``. ``targeting`` and
+    ``promoted_object`` may be JSON strings, as Meta's tools pass them. Lists
+    written as index-keyed objects and budgets written as money objects are
+    read as the lists and minor units they stand for.
     """
     rows: list[Any] = []
 
     def collect(value: Any) -> None:
+        if isinstance(value, str) and value.lstrip()[:1] in ("[", "{"):
+            try:
+                value = json.loads(value)
+            except ValueError as exc:
+                raise ValueError(f"a wrapped read is not JSON: {exc}") from exc
         if isinstance(value, list):
             for item in value:
                 collect(item)
         elif isinstance(value, dict):
-            nested = [k for k in ("data", "campaigns", "ad_sets", "adsets", "ads") if k in value]
+            nested = [k for k in _WRAPPERS if k in value]
             if nested and "id" not in value:
                 for key in nested:
                     collect(value[key])
@@ -182,12 +261,17 @@ def parse_entities(raw: Any) -> Entities:
                     entity[key] = json.loads(entity[key])
                 except ValueError as exc:
                     raise ValueError(f"{key} of {entity['id']} is not JSON: {exc}") from exc
+        entity = {k: _minor_units(_as_lists(v), currency_offset) for k, v in entity.items()}
         kind = str(entity.get("entity_type") or entity.get("level") or "").lower()
-        if kind in ("ad_set", "adset") or "targeting" in entity:
+        if kind in ("ad_set", "adset") or (not kind and any(m in entity for m in _AD_SET_MARKS)):
             out.ad_sets.append(entity)
-        elif kind == "campaign" or ("objective" in entity and "adset_id" not in entity):
+        elif kind == "campaign" or (
+            not kind
+            and any(m in entity for m in _CAMPAIGN_MARKS)
+            and not any(m in entity for m in _AD_MARKS)
+        ):
             out.campaigns.append(entity)
-        elif kind == "ad" or "adset_id" in entity or "creative" in entity:
+        elif kind == "ad" or any(m in entity for m in _AD_MARKS):
             out.ads.append(entity)
     if not (out.campaigns or out.ad_sets or out.ads):
         raise ValueError(
@@ -338,7 +422,7 @@ def against_plan(
             for key, value in expected.items():
                 if key not in actual:
                     differences.append(Difference(label, f"targeting.{key}", "missing", value))
-                elif not same(value, actual[key]):
+                elif not same(value, _without_meta_additions(key, value, actual[key])):
                     differences.append(
                         Difference(label, f"targeting.{key}", "different", value, actual[key])
                     )
@@ -372,6 +456,23 @@ def against_plan(
     return differences
 
 
+def _without_meta_additions(key: str, expected: Any, actual: Any) -> Any:
+    """*actual* less what Meta adds to a list that was sent shorter.
+
+    ``location_types`` sent as ``["home", "recent"]`` read back as
+    ``["frequently_in", "home", "recent"]`` (2026-12). Every value sent is
+    still required; the one Meta added is not a difference.
+    """
+    if key != "geo_locations" or not isinstance(expected, dict) or not isinstance(actual, dict):
+        return actual
+    sent, held = expected.get("location_types"), actual.get("location_types")
+    if not isinstance(sent, list) or not isinstance(held, list):
+        return actual
+    if not all(item in held for item in sent):
+        return actual
+    return {**actual, "location_types": [item for item in held if item in sent]}
+
+
 def _field(label: str, field: str, expected: Any, entity: dict[str, Any]) -> list[Difference]:
     if field not in entity or entity[field] in (None, ""):
         return [Difference(label, field, "missing", expected)]
@@ -395,6 +496,7 @@ def against_before(
     staged in a draft and not yet published.
     """
     wanted = {i.removeprefix("targeting.") for i in intended}
+    follows = {key for field in wanted for key in _FOLLOWS.get(field, ())}
     differences: list[Difference] = []
     later = after.by_id()
     seen_intended: set[str] = set()
@@ -414,8 +516,11 @@ def against_before(
             pairs += [
                 (k, f"targeting.{k}", t_old.get(k), t_new.get(k))
                 for k in sorted(set(t_old) | set(t_new))
+                if not _is_derived(k)
             ]
         for key, shown, was, now in pairs:
+            if key in follows and key not in wanted:
+                continue
             changed = not (was is None and now is None) and (
                 was is None or now is None or not same(was, now, exact=True)
             )

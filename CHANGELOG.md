@@ -7,6 +7,41 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`verify` against the reads the connector really returned.** Run on the
+  reads kept from the 2026-12 presale, 1.8.0 could not open the saved answer
+  and reported the campaign's two approved edits as errors. Now:
+  - the answer as saved, `{"ad_entities": "<JSON>"}`, is read;
+  - lists written as `{"0": ..., "1": ...}` - every list in a live
+    `targeting`, where the draft read of the same ad set gave real lists -
+    compare as lists, and `--record` no longer keeps placements as `0:all`;
+  - a budget read as `{"value": "40", "unit": "PLN"}` compares with the
+    plan's minor units, by the account's `currency_offset` when it is cached;
+  - `effective_*`, `page_types`, `targeting_optimization`,
+    `dt_consolidation_state` and `expanded_implicit_custom_audiences` are
+    Meta's own: a placement edit rewrote them, and `--before` listed seven
+    errors for the four keys that were meant to change;
+  - a campaign's `stop_time` may move with `--intended end_time`;
+  - `location_types` sent as `home, recent` reads back with `frequently_in`;
+  - a campaign read without `objective` and an ad read without `adset_id`
+    are no longer dropped;
+  - a money object in a currency the table does not know stays as read
+    instead of stopping `verify` with a traceback.
+
+### Changed
+
+- Locked dependencies upgraded (`uv lock --upgrade`): pydantic 2.14.4,
+  pydantic-core 2.50.5, PyYAML 6.0.5; dev tools pytest 9.2.0, ruff 0.17.7,
+  mypy 2.5.0, coverage 7.18.0. Declared ranges are unchanged.
+
+### Verified
+
+- An ad set on automatic placements read back with no `publisher_platforms`
+  and no `*_positions`, only the `effective_*` lists naming every placement
+  (2026-12). A planned placement missing from the read is therefore an error;
+  `effective_*` keys are not placement restrictions and are not reported.
+
 ## [1.8.0] - 2026-12-16
 
 **What a running sales campaign taught.** `MIGRATION: none required`. From a

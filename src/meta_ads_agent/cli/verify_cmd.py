@@ -40,10 +40,10 @@ from meta_ads_agent.state.store import StateStore
 from meta_ads_agent.workspace import Workspace
 
 
-def _read(path: str) -> Entities | None:
+def _read(path: str, currency_offset: int | None = None) -> Entities | None:
     try:
         raw = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
-        return parse_entities(raw)
+        return parse_entities(raw, currency_offset=currency_offset)
     except (OSError, ValueError) as exc:
         fail(f"cannot read {path}: {exc}")
         return None
@@ -90,6 +90,13 @@ def run_verify(
         except MetaAdsAgentError as exc:
             fail(str(exc))
             return 2
+        if account is not None and account.currency_offset:
+            # Budgets come back in display units; the account's own offset
+            # outranks the built-in table.
+            reread = _read(read_path, account.currency_offset)
+            if reread is None:
+                return 2
+            after = reread
         differences = against_plan(doc, after, state=state, account=account)
         mode = "plan"
     else:

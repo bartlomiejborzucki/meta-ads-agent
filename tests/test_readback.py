@@ -193,6 +193,170 @@ class TestSame:
         assert not same(["feed", "story"], ["feed"])
 
 
+def indexed(value: Any) -> Any:
+    """Every list as ``{"0": ..., "1": ...}``, the way the live read wrote them."""
+    if isinstance(value, list):
+        return {str(i): indexed(item) for i, item in enumerate(value)}
+    if isinstance(value, dict):
+        return {k: indexed(v) for k, v in value.items()}
+    return value
+
+
+def connector_answer(*rows: dict[str, Any]) -> dict[str, Any]:
+    """``ads_get_ad_entities`` as the connector answered in 2026-12: rows as a JSON string."""
+    return {"ad_entities": json.dumps(list(rows)), "client_conversation_id": "x"}
+
+
+AUTOMATIC_EXTRAS = {
+    "page_types": ["desktopfeed", "instagramstream", "instagramprofilefeed", "threadsstream"],
+    "effective_publisher_platforms": ["facebook", "instagram", "audience_network", "threads"],
+    "effective_facebook_positions": ["feed", "story", "facebook_reels", "profile_feed"],
+    "effective_instagram_positions": ["stream", "story", "reels", "profile_feed"],
+    "effective_threads_positions": ["threads_stream"],
+    "effective_device_platforms": ["mobile", "desktop"],
+    "dt_consolidation_state": ["v2"],
+}
+MANUAL_EXTRAS = {
+    "page_types": ["desktopfeed", "instagramstory", "mobilefeed", "mobile-fb-story"],
+    "effective_publisher_platforms": ["facebook", "instagram"],
+    "effective_facebook_positions": ["feed", "story"],
+    "effective_instagram_positions": ["story"],
+    "effective_device_platforms": ["mobile", "desktop"],
+    "dt_consolidation_state": ["v2"],
+    "targeting_optimization": "expansion_all",
+}
+
+
+class TestTheConnectorsShapes:
+    """What the live read of 2026-12 looked like; ids and names here are made up."""
+
+    def live_ad_set(self, targeting: dict[str, Any], **extra: Any) -> dict[str, Any]:
+        return {
+            "id": "201",
+            "name": "PL broad 25-55",
+            "status": "ACTIVE",
+            "effective_status": "ACTIVE",
+            "targeting": indexed(targeting),
+            "daily_budget": {"value": "70", "unit": "PLN", "formatted": "PLN70.00"},
+            "optimization_goal": "OFFSITE_CONVERSIONS",
+            "billing_event": "IMPRESSIONS",
+            "promoted_object": {"pixel_id": "1234567890", "custom_event_type": "LEAD"},
+            **extra,
+        }
+
+    def test_the_answer_as_saved_matches_the_plan(self) -> None:
+        raw = manual_plan()
+        targeting = {**planned_targeting(raw), **MANUAL_EXTRAS}
+        # The read carries location types the plan did not send.
+        targeting["geo_locations"] = {
+            "countries": ["PL"],
+            "location_types": ["frequently_in", "home", "recent"],
+        }
+        found = against_plan(
+            CampaignPlanDocument.model_validate(raw),
+            parse_entities(connector_answer(self.live_ad_set(targeting))),
+        )
+        assert found == []
+
+    def test_a_location_type_meta_added_is_not_a_difference(self) -> None:
+        from meta_ads_agent.readback import _without_meta_additions
+
+        sent = {"countries": ["PL"], "location_types": ["home", "recent"]}
+        held = {"countries": ["PL"], "location_types": ["frequently_in", "home", "recent"]}
+        assert same(sent, _without_meta_additions("geo_locations", sent, held))
+        # One that was sent and is gone still is.
+        gone = {"countries": ["PL"], "location_types": ["frequently_in", "home"]}
+        assert not same(sent, _without_meta_additions("geo_locations", sent, gone))
+
+    def test_automatic_placements_read_back_without_placement_keys(self) -> None:
+        raw = manual_plan()
+        targeting = planned_targeting(raw)
+        sent = {k: v for k, v in targeting.items() if k != "publisher_platforms"}
+        sent = {k: v for k, v in sent.items() if not k.endswith("_positions")}
+        # effective_* lists every placement, yet nothing was restricted.
+        read = parse_entities(connector_answer(self.live_ad_set({**sent, **AUTOMATIC_EXTRAS})))
+        found = against_plan(CampaignPlanDocument.model_validate(raw), read)
+        assert {d.field for d in found if d.kind == "missing"} == {
+            "targeting.publisher_platforms",
+            "targeting.facebook_positions",
+            "targeting.instagram_positions",
+        }
+        from meta_ads_agent.readback import placements_of
+
+        assert placements_of(read.ad_sets[0]["targeting"]) == ["automatic"]
+
+    def test_effective_keys_on_an_automatic_plan_are_not_reported(self) -> None:
+        raw = plan_dict()
+        targeting = {**planned_targeting(raw), **AUTOMATIC_EXTRAS}
+        found = against_plan(
+            CampaignPlanDocument.model_validate(raw),
+            parse_entities(connector_answer(self.live_ad_set(targeting))),
+        )
+        assert found == []
+
+    def test_a_placement_edit_changes_only_what_follows_from_it(self) -> None:
+        base = {"geo_locations": {"countries": ["PL"]}, "age_min": 25, "age_max": 55}
+        base["custom_audiences"] = [{"id": 301, "name": "visitors"}, {"id": 302, "name": "viewers"}]
+        placed = {
+            "publisher_platforms": ["facebook", "instagram"],
+            "facebook_positions": ["feed", "story"],
+            "instagram_positions": ["story"],
+            "device_platforms": ["mobile", "desktop"],
+        }
+        before = connector_answer(self.live_ad_set({**base, **AUTOMATIC_EXTRAS}))
+        after = connector_answer(self.live_ad_set({**base, **placed, **MANUAL_EXTRAS}))
+        found = against_before(parse_entities(before), parse_entities(after), intended=set(placed))
+        assert found == []
+        # The same edit, having also dropped the audiences, is still caught.
+        lost = {k: v for k, v in base.items() if k != "custom_audiences"}
+        after = connector_answer(self.live_ad_set({**lost, **placed, **MANUAL_EXTRAS}))
+        found = against_before(parse_entities(before), parse_entities(after), intended=set(placed))
+        assert [(d.field, d.kind) for d in found] == [("targeting.custom_audiences", "dropped")]
+
+    def test_the_campaign_stop_time_follows_the_ad_set_end_time(self) -> None:
+        def read(day: str) -> dict[str, Any]:
+            return connector_answer(
+                {
+                    "id": "101",
+                    "name": "Acme",
+                    "effective_status": "ACTIVE",
+                    "daily_budget": {"value": "40", "unit": "PLN", "formatted": "PLN40.00"},
+                    "stop_time": f"2026-12-{day}T23:59:00+0100",
+                },
+                self.live_ad_set({"age_min": 25}, end_time=f"2026-12-{day}T23:59:00+0100"),
+            )
+
+        before, after = parse_entities(read("10")), parse_entities(read("20"))
+        assert (len(after.campaigns), len(after.ad_sets)) == (1, 1)
+        assert after.campaigns[0]["daily_budget"] == "4000"
+        assert against_before(before, after, intended={"end_time"}) == []
+        # Without an end-date edit, a moved stop_time is a difference.
+        found = against_before(before, after, intended={"daily_budget"})
+        assert ("stop_time", "different") in {(d.field, d.kind) for d in found}
+
+    def test_a_budget_in_display_units_uses_the_accounts_offset(self) -> None:
+        row = self.live_ad_set({}, daily_budget={"value": "5000", "unit": "JPY"})
+        assert parse_entities(row).ad_sets[0]["daily_budget"] == "5000"
+        assert parse_entities(row, currency_offset=100).ad_sets[0]["daily_budget"] == "500000"
+
+    def test_a_budget_in_an_unknown_currency_stays_as_read(self) -> None:
+        money = {"value": "40", "unit": "XX1"}
+        row = self.live_ad_set({}, daily_budget=money)
+        assert parse_entities(row).ad_sets[0]["daily_budget"] == money
+
+    def test_a_wrapped_read_that_is_not_json_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="wrapped read is not JSON"):
+            parse_entities({"ad_entities": "[{broken"})
+
+    def test_an_ad_read_with_only_its_status_and_creative(self) -> None:
+        read = parse_entities(
+            connector_answer(
+                {"id": "401", "name": "angle-a", "effective_status": "PAUSED", "creative_id": "9"}
+            )
+        )
+        assert [ad["id"] for ad in read.ads] == ["401"]
+
+
 class TestVerifyCommand:
     def test_exit_one_with_the_difference_named(
         self, project: Workspace, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -225,6 +389,25 @@ class TestVerifyCommand:
         ]
         assert readback.learning == {"201": "FAIL"}
         assert readback.ads_status == {"401": "PAUSED"}
+
+    def test_a_money_budget_is_scaled_by_the_accounts_offset(
+        self, project: Workspace, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        targeting = planned_targeting(manual_plan())
+        money = {"value": "70", "unit": "PLN", "formatted": "PLN70.00"}
+        row = ad_set_read(targeting, daily_budget=money)
+        read = save(tmp_path / "read.json", connector_answer(row))
+        plan = str(project.plan_file(SLUG))
+        # By the built-in table, 70 PLN is the plan's 7000 minor units.
+        assert main(["verify", read, "--plan", plan]) == 0
+        capsys.readouterr()
+        # An account offset that differs from the table scales the plan and the read alike.
+        account = tmp_path / "account.yaml"
+        account.write_text(
+            "id: act_1234567890\ncurrency: PLN\ncurrency_offset: 1000\n", encoding="utf-8"
+        )
+        code = main(["verify", read, "--plan", plan, "--account-file", str(account)])
+        assert code == 0, capsys.readouterr().out
 
     def test_one_mode_at_a_time(self, project: Workspace, tmp_path: Path) -> None:
         read = save(tmp_path / "read.json", [ad_set_read({})])
