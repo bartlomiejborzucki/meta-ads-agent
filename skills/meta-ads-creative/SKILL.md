@@ -81,6 +81,40 @@ creative flourish. If you find yourself wanting a statistic, ask for one.
 `claims_policy` in `brand.yaml` is binding. `restrictions` in the offer brief
 is binding. `banned_phrases` must not appear verbatim.
 
+## Start from proof and the product
+
+*Heuristic, from one book presale (2026-12):* a graphic with a reader's quote,
+the cover and the price brought 13 orders at about 31 PLN each; a question
+setting a scene, with no book in it, brought 2 at about 65 PLN. For a product
+sale, ask the brief for:
+
+- **proof** - a buyer's or reader's words, used with their consent, signed
+  without a surname;
+- **the product, visible** - the cover, the box, the thing;
+- **the price with its reference** - "55 PLN until 10 January, then 69 PLN".
+
+An angle without these can still be tested; it should not be the only one.
+
+## Sentences with a date in them expire
+
+"The e-book ships by 15 December" was wrong on the day the e-book shipped,
+and the ad kept saying it. Every sentence with a date, a deadline, a stock
+level or a price that will change goes into
+`.meta-ads/campaigns/<slug>/copy.yaml` with the date it stops being true:
+
+```yaml
+- angle: proof
+  primary_text: "... The e-book ships by 15 December."
+  expires: 2026-12-15        # the e-book date
+```
+
+`expires` travels into the plan, and `validate-plan` warns once the day has
+come.
+
+Tell the user the dates, and offer a check on the day before each (a
+scheduled task where the host has them). On the date, the ad is paused or
+gets a new creative - a creative's text cannot be edited in place.
+
 ## Structure
 
 Separate the layers. They are edited independently and they fail
@@ -140,6 +174,21 @@ Fewer, better-differentiated angles beat more variants. Each angle needs enough
 budget to produce a readable result - see the volume floors in
 `brand.yaml.thresholds`. Splitting a small budget across five angles produces
 five inconclusive results.
+
+**The budget caps the number of ads, whatever the profile.** *Heuristic,
+default: up to about 100 PLN (25 USD) a day, at most two ads in an ad set.* At
+40 PLN a day Meta delivered practically one ad at a time, and three ads added
+to the running ad set got 102 impressions in 19 hours between them. Write more
+angles if you like; the plan carries two, and the rest wait.
+
+**A new graphic is tested alone.** Run it by itself for a few days, with its
+decision rule recorded first ("3 or more orders by 20 December: it runs with
+07"), rather than adding it beside an ad that already takes the delivery.
+
+**Have a second working graphic before the budget goes up.** One campaign
+reached 9,520 people at a frequency of 1.95 after 15 days: Meta kept going back
+to the same small circle with one image. Two graphics with results are a
+condition of scaling (`meta-ads-optimize` has the checklist).
 
 ## Output format
 

@@ -52,12 +52,22 @@ naming:
   ad: "{variant}"
   date_format: "%Y-%m-%d"
 
+# Meta's own macros ({{...}}) pass through and are filled in by Meta at click
+# time. A shop that records the source of an order can then tell ad orders
+# from organic ones: keep `medium: paid_social` for ads ONLY - a link in a bio,
+# a Story or a newsletter must carry a different utm_medium, even when it
+# shares utm_campaign. Seen working on 2026-12 (a shop reading UTMs into the
+# order):
+#   source: "{{site_source_name}}"   # fb, ig, ...
+#   term: "{{placement}}"            # Facebook_Mobile_Feed, Instagram_Stories, ...
+#   id: "{{campaign.id}}"
 utm:
   source: meta
   medium: paid_social
   campaign: "{offer}_{date}"
   content: "{variant}"
   term: null
+  id: null
 
 # ---------------------------------------------------------------------------
 # EU transparency (DSA)

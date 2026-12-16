@@ -79,8 +79,46 @@ answer it. *Heuristic, default D+1 and D+3.*
   (`meta-ads-report` has the recipe).
 - No edits unless something is broken: the learning phase is still running,
   and an edit now restarts it.
+- One breakdown query by age and gender, and one by placement. It costs a
+  call each, and on 2026-12-03 it settled two questions at once: the ads were
+  reaching the intended people (71% of spend to women 25-44), and Instagram
+  Feed was producing no landing page views at all.
 
 Every finding at D+1 or D+3 is a proposal, never an applied change.
+
+## Patience, in numbers
+
+*Heuristics, from one small sales campaign (2026-12); defaults, not rules.*
+
+**A gap is not a trend until the arithmetic says so.** Gaps of 36 to 49 hours
+without an order came twice in a campaign whose overall cost per order was
+fine. Before calling a gap a problem:
+
+```
+expected orders since the last one = link clicks since then × (orders ÷ link clicks so far)
+chance of none, if nothing changed  ≈ (1 − orders ÷ link clicks) ^ clicks since then
+```
+
+At 2% of clicks converting, 60 clicks without an order happen 30% of the time
+with nothing wrong. Below about 5%, look for a cause (the checkout on a phone
+first); above it, it is noise.
+
+**Judge against the rules written before launch.** The offer's
+`decision_rules`, and any test recorded with `record test`, say what result
+means extend, change or end. A rule invented after seeing the number is a
+reaction, not a rule.
+
+**One change per reading, and no undoing it for 72 hours.** On 2026-12-04 an
+ad was paused on this skill's advice and turned back on 20 hours later; the
+two changes cost two review cycles and taught nothing. A change gets 72 hours
+before it is judged, unless something is broken.
+
+**`learning_stage_info.status = FAIL` is "learning limited"**, not a fault:
+too few optimisation events a week for the budget. Say it as information.
+Leaving learning needs about 50 events a week - a daily budget of roughly cost
+per result × 50 ÷ 7 (215 PLN at 30 PLN an order). When the cost per result is
+close to the margin, chasing that is how a profitable small campaign becomes
+an unprofitable large one.
 
 ## "CTR fell" is not a reason to pause an ad
 
@@ -269,19 +307,40 @@ option is a decision presented as advice.
 
 Only after explicit, specific approval. Then:
 
-1. **Re-read the entity from Meta.** State may have changed since you looked -
-   including because Meta changed it.
+1. **Re-read the entity from Meta, and keep that read.** State may have
+   changed since you looked - including because Meta changed it. For an ad
+   set, ask for `targeting`, budgets, `end_time` and `learning_stage_info`:
+   this read is what the change is checked against.
 2. If local and remote disagree, stop and report the mismatch.
-3. Apply through `ads_update_entity`. Where Meta's draft mode is on, an edit
+3. **A targeting edit sends the whole spec.** `targeting` replaces what the
+   ad set has, so build the new spec from the read in step 1 and change only
+   the keys meant to change - an edit that sends only the new ages drops the
+   placements, audiences and Advantage+ setting with them.
+4. Apply through `ads_update_entity`. Where Meta's draft mode is on, an edit
    to a live entity comes back `is_draft: true` - it is **not live yet**. Say
    so, and publish just that edit with `ads_activate_entity` (`object_ids` =
    that entity, `publish_as_active` false) once the user has approved it. A
    pause on its own applies live at once (`is_draft: false`); never publish
    after it.
-4. **Verify** by reading it back. Confirm the value Meta stored - the live
-   value, not the draft.
-5. Record it in `.meta-ads/actions.jsonl` with before and after.
-6. Tell the user what changed, and what to watch.
+5. **Verify** by reading it back. Confirm the value Meta stored - the live
+   value, not the draft - and that nothing else moved. With the CLI:
+
+   ```bash
+   meta-ads-agent verify after.json --before before.json --intended end_time --record <slug>
+   ```
+
+   Any other field that differs is an error to report; an intended field that
+   did not change usually means the edit is still staged in a draft. Every ad
+   in an edited ad set goes back to review for a few minutes
+   (`PENDING_REVIEW`); that is not a fault.
+6. **Record it, with the time.** `meta-ads-agent record change <slug> --what
+   placements --entity <id> --before ... --after ... --at <time>`, plus
+   `--resets-learning` or `--keeps-learning` from the `learning_stage_info`
+   read after it (an end-date change kept learning on 2026-12-10; a placement
+   change reset it). Results are then read in the periods between changes,
+   which `meta-ads-agent state <slug>` lists. Without the CLI, keep the same
+   facts in `actions.jsonl` with before and after.
+7. Tell the user what changed, and what to watch.
 
 For pausing, name every entity you are about to pause with its id, current
 status, and recent spend. "Pause the underperformers" is not a list - turn it
@@ -309,6 +368,7 @@ enforced by Meta.
 | Change one thing at a time | otherwise you cannot attribute the result | yes |
 | Smaller budget steps are more stable | large changes re-enter learning harder | yes - say so |
 | Wait out the learning phase after an edit | early numbers are unstable | yes |
+| One change per reading; none undone within 72 hours | a change judged in hours is judged on noise, and an undo is a second change | yes |
 | Pause rather than delete | deleted objects lose their optimisation history permanently | rarely worth overriding |
 | Require volume before deciding | small samples produce confident nonsense | yes - `thresholds` |
 

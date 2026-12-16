@@ -92,6 +92,27 @@ An account can also fail *without* an error: no payment method, a disabled
 status, or a zero spend limit all let objects be created and never deliver.
 Check `account_status` and `has_payment_method` before a build, not after.
 
+### Behaviour that looks like an error and is not
+
+Seen on one PLN account, 2026-11-30 to 2026-12-16, through Meta's MCP with
+draft mode on. Dated, because Meta changes it.
+
+| What you see | What it is | Do |
+| --- | --- | --- |
+| A new ad staged into a live ad set reads `status: ACTIVE` | how a staged ad is created there; publishing it as staged starts it | `{"status": "PAUSED"}` on the draft, confirm with `object_state=draft`, publish with `publish_as_active: false` |
+| `ads_update_entity` with only `{"status": "PAUSED"}` returns `is_draft: false` | a pause applies live at once, with no publish | do not call `ads_activate_entity` after it |
+| Every ad in an ad set goes `PENDING_REVIEW` after an ad set edit | any ad set change sends its ads back to review, for a few minutes | report it as review, not as a fault; read `effective_status` again later |
+| `learning_stage_info.status = FAIL` | Meta's "learning limited": too few optimisation events a week for the budget - not a failure of the ad set | describe it as information. Leaving learning needs about 50 events a week: budget ≈ cost per result × 50 ÷ 7 a day (215 PLN at 30 PLN per order). When that cost is close to the margin, do not chase it |
+| `last_sig_edit_ts` unchanged after an end-date edit | a new end date did not reset learning; a placement change did | read `learning_stage_info` after each change and record what it showed (`record change --resets-learning` / `--keeps-learning`) |
+| `ads_get_creatives` returns no `body` or `title` for an ad with an image per placement | its texts live in `asset_feed_spec` | ask for `asset_feed_spec` (or `body`, `title`) in `fields` explicitly |
+| An ad's preview still shows the old creative after its creative was replaced | the ad-level preview can lag | preview the creative itself (`ads_get_ad_preview` with the creative id) |
+| A day's spend above the daily budget (63 PLN on a 40 PLN budget, 2026-12-06) | Meta paces a daily budget over the week and may spend up to 75% more on a day | report it as normal pacing; check the week, not the day |
+| `ads_insights_performance_vs_peers` and the auction-ranking benchmarks return no data | not every account gets them | say there is no comparison available; do not promise one |
+
+Editing an ad whose creative has an image per placement in Ads Manager's
+editor can drop those images. Build the change as a new creative through the
+MCP, or check every placement's preview after the edit.
+
 ## Diagnosing a failure mid-build
 
 1. `meta-ads-agent state <slug>` - what exists, what stage failed.

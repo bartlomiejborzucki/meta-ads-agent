@@ -29,6 +29,18 @@ Meta is turning on a draft mode account by account. Where it is on:
   first call previews what would go, the second, with its
   `confirmation_token`, removes it. It cannot be undone.
 
+Seen on a running campaign in December 2026 (PLN account, draft mode on):
+
+- **A new ad staged into a live ad set carries `status: ACTIVE`.** Published
+  as staged, it starts delivering. To add an ad that should wait: stage it,
+  set `{"status": "PAUSED"}` on the draft with `ads_update_entity`, read it
+  with `ads_get_ad_entities` (`object_state=draft`) to see the pause staged,
+  then publish it with `publish_as_active: false`.
+- **Resuming a paused live ad** is `ads_activate_entity` with `entity_id` and
+  `entity_type` and **no** `object_ids` - those are for drafts. Read the ad
+  with `object_state=draft` first: without `object_ids`, a live object with
+  staged edits publishes them too.
+
 Meta's descriptions disagree on what publishing a new campaign does:
 `ads_create_campaign` says published objects "go live ACTIVE", and
 `ads_activate_entity` says publication "preserves staged status unless
@@ -115,6 +127,16 @@ After a pause, never call `ads_activate_entity` - it is not a "commit" step,
 and it can undo the pause or publish unrelated edits. Verify with
 `ads_get_ad_entities`.
 
+**After any write, read it back.** A call that succeeded says what was sent,
+not what Meta holds. After a build or publish, read the ad sets with
+`targeting` and compare with the plan field by field; after an edit, compare
+with the read from before it - `targeting` replaces the whole spec, so an edit
+meant for one key can drop every other. Where the CLI is installed,
+`meta-ads-agent verify` does the comparison. A planned value missing from the
+account is a blocking finding, reported before anything else - an ad set
+planned for Feed and Stories once read back with no placements at all and had
+been on automatic placements for four days.
+
 Without draft mode, activate top-down: campaign, then ad set, then ads. An
 active ad under a paused ad set does not deliver, which is a confusing state
 to debug.
@@ -199,7 +221,9 @@ starts `meta-ads-agent:`.
 ## Never
 
 - Activate or publish anything the user has not seen.
-- Publish without `object_ids`, or sweep someone else's drafts into a publish.
+- Publish a draft without `object_ids`, or sweep someone else's drafts into a
+  publish.
+- Call a build or an edit done before reading it back.
 - Change a budget without showing both values and the currency.
 - Assume a budget number is dollars.
 - Create anything ACTIVE.

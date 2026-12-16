@@ -79,6 +79,39 @@ Always check the activity log for the period. "Spend doubled" and "someone
 raised the budget on Tuesday" are the same finding - and without the log you
 would look for it in the creative.
 
+## Sales: the shop's orders, not Meta's purchases
+
+For a campaign that sells, the measure is **orders in the shop that came from
+the ads**. Meta's purchase count is a model of them: in the first days of one
+campaign Meta showed 5 purchases against 3 shop orders from the ads. Report
+both, side by side, and compute the cost per order from the shop's count:
+
+| | Meta | Shop |
+| --- | --- | --- |
+| Purchases / orders from ads | 5 | 3 |
+| Cost per purchase / per order | 34.00 PLN | **56.67 PLN** |
+
+The shop's count is the user's to give - from the order list, or a report
+filtered on `utm_medium=paid_social`. That only works when the ads' links
+carry UTMs that no organic link shares: the parameters in `meta-ads-core`'s
+`brand.yaml` template (`utm_source={{site_source_name}}`,
+`utm_term={{placement}}`, `utm_id={{campaign.id}}`, and `utm_medium=paid_social`
+for ads alone). A Story or a bio link with the same `utm_medium` counts its
+orders as the ads'. No shop count means no cost per order: say which number
+the cost is computed from.
+
+Also report, every time, **reach and frequency since launch**, not only for
+the window: a frequency creeping towards 2 on a small reach is Meta returning
+to the same people (9,520 people at 1.95 after 15 days, in one campaign).
+
+## Periods between changes
+
+A number that spans a change describes neither side of it. Where the
+campaign's `state.json` records changes (the optional CLI lists the periods
+between them), report each period on its own, with its boundaries; where it does
+not, the activity log has the times. Align `report compare --boundary` to a
+change, not to a calendar day.
+
 ## Compare equal-length periods
 
 Last 7 days against the previous 7. Last 30 against the previous 30. Never 7
@@ -175,6 +208,17 @@ visits on the account in question. So:
 No baseline recorded means no estimate: say "not available - the launch-day
 follower count was not recorded", and record it for the next campaign.
 
+## Judging a campaign against its rules
+
+Read results against what was decided before launch: the offer's
+`decision_rules` and the tests in the campaign's state, each with its rule.
+Quote the rule, then the number. Where no rule was written, say so rather than
+inventing one in the report.
+
+A run without an order is judged by arithmetic, not by its length - the
+`meta-ads-optimize` skill has the calculation. And one proposed change per
+report: two changes at once cannot be told apart afterwards.
+
 ## Volume before conclusions
 
 `brand.yaml.thresholds.min_conversions_for_decision` and
@@ -233,6 +277,26 @@ and `ads_insights_industry_benchmark` would separate those.
 ## Action
 None yet. Diagnose before changing anything — use meta-ads-optimize.
 ```
+
+## Things that are normal
+
+- **A day's spend above the daily budget.** Meta paces a daily budget over the
+  week (63 PLN on a 40 PLN budget on 2026-12-06). Report the week's total
+  against seven days of budget, not the day.
+- **No peer comparison.** `ads_insights_performance_vs_peers` and the auction
+  ranking benchmarks returned no data for a small account in December 2026.
+  Call them if they help; do not promise their result.
+
+## Scheduled check-ins
+
+A report that runs on a schedule (D+1, D+3, a weekly one) reads its rules when
+it runs, not from the text of the task: the thresholds, the list of ads and the
+limits change with every decision, and a task written on launch day is out of
+date by the first one. The task says what to read and where to write the
+result; the rules come from the workspace - the offer brief, `brand.yaml`, and
+the campaign's state (tests, limits, changes). Each scheduled report is
+read-only, puts its conclusion first, and ends with at most one question for
+a decision.
 
 ## Discipline
 

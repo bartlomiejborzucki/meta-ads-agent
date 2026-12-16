@@ -149,7 +149,14 @@ Check, for every placement:
 1. **Identity** - the right Instagram handle and Page, not a fallback name.
 2. **Button** - the label the plan asked for, and that it is there at all.
 3. **Reels and Stories safe zone** - nothing that matters under the native
-   UI, especially captions in the lower third.
+   UI, especially captions in the lower third. In Stories with a button, the
+   offer ends by about 76% of the height and starts below about 14%
+   (measured 2026-12; [references/placement-qa.md](references/placement-qa.md)).
+
+A `preview_url` copied from a tool result may carry `&amp;` for `&`; replace
+it before opening, or the page loads without its parameters. After a creative
+is replaced, preview the **creative** as well as the ad: the ad-level preview
+lagged behind the change on 2026-12-14.
 
 `ads_get_ad_preview_screenshot` is documented as an internal tool for Meta's
 preview card, not for the model; do not call it. With no browser tool, give

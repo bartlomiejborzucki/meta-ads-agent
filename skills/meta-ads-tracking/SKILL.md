@@ -67,6 +67,37 @@ Report configuration and evidence as **separate findings**. "A PURCHASE custom
 conversion is defined" and "PURCHASE events are arriving" are different claims,
 and a user who conflates them will spend weeks optimising against nothing.
 
+## Before a sales campaign starts
+
+Four checks that the MCP cannot do for you, so they are questions for the
+user and a walk-through with them. Each came from one book presale
+(2026-11/12) where skipping it cost a measurement.
+
+1. **Who sends which event.** A landing page and a shop are often two
+   senders, on two domains. List, separately, who sends the click on "Buy",
+   the start of checkout, and the purchase - browser and server. A server-side
+   purchase should go at payment, not only from the thank-you page, which a
+   buyer may never load. After any change, check the first real order: Meta
+   should count **one** purchase for it, not two (browser and server
+   deduplicated by event id).
+2. **The cookie banner changes the numbers.** Once a consent banner is live,
+   page views and checkouts in Meta cover only people who accepted. Record the
+   date and hour it went live: it is a boundary between periods, like a
+   change to the campaign. And ask, before launch, how an order from someone
+   who declined still records where it came from - in that presale, the UTMs
+   from the landing URL were kept in the cart session and saved with the order.
+3. **A bot filter must not block in-app browsers.** Most ad traffic arrives in
+   Facebook's and Instagram's own browsers, whose user agents carry `FBAN`,
+   `FBAV` or `Instagram`. A filter or firewall rule that treats them as bots
+   drops most of the paid visitors before the page loads.
+4. **The buyer's path, on a phone**, before launch and after any change to
+   the shop - including an automatic plugin update: ad → landing page →
+   "Buy" → checkout → the payment methods actually shown. No paid test order
+   is needed; seeing the payment step is.
+
+Write what was checked, and when, into the campaign's notes. A check passed
+in November says nothing about the shop after a December update.
+
 ## Diagnostic sequence
 
 ### 1. Which dataset, and is it the one the ads use?

@@ -111,6 +111,14 @@ default countries and CTA, banned phrases, claims policy, thresholds.
 and whether it is daily or lifetime, the market, the creative assets, and what
 counts as a result.
 
+**For a sales campaign, the numbers that judge it** - the offer's
+`economics` (so the margin, which is the break-even cost per order),
+`ceilings` (a revenue limit, a print run, a shipping date) and
+`decision_rules` (when to extend, change or end). `meta-ads-core` says why;
+`new-plan` prints the margin when the offer has them, and says so when it does
+not. And the measurement checks in `meta-ads-tracking` - who sends which
+event, the cookie banner, the path on a phone - before the first write.
+
 If the offer is vague, write the plan with your assumptions stated in `notes`
 rather than interrogating the user. They can correct a plan faster than they
 can answer eight questions.
@@ -148,6 +156,18 @@ Decisions to make explicitly, and record why in the plan's `notes`:
   delivery find the cheap ones. *Heuristic, default on:* a hand-picked subset of positions
   narrows the auction and lowers Meta's campaign score; use one only for a
   reason you write into `deviations`.
+- **Placements are written down, never implied.** An ad set *named*
+  "feeds and stories" is on automatic placements unless the plan says
+  `mode: manual` with those positions - that happened, for four days, on
+  2026-11-30. The read-back after publishing (step 8) catches it; the plan is
+  where it is prevented.
+- **How many ads per ad set** - *heuristic, default: up to about 100 PLN
+  (25 USD) a day, at most two.* At 40 PLN a day Meta delivered practically one
+  ad at a time; five ads produced no comparison, and three ads added to a
+  running ad set got 102 impressions in 19 hours between them. A new graphic
+  is tested by running it alone for a few days, not by adding it to a set
+  where an established ad takes the delivery. More ads per set need the budget
+  for each to reach the user's volume floors.
 - **Spend cap** - optional. Meta rejected a PLN campaign cap below 500 PLN on
   2026-11-03.
 - **Advantage settings** - state them. Meta may alter a creative
@@ -466,22 +486,56 @@ is a complete, successful outcome.
 Publishing returns `PUBLISHING` or `ACTIVE`, which proves nothing about
 delivery. Before calling it live:
 
-1. **Read it back.** `ads_get_ad_entities` with the ids in `object_ids` and
-   `effective_status`. `PENDING_REVIEW` or `IN_PROCESS` means Meta is still
-   reviewing; `ACTIVE` once it passes. A draft that vanished is not proof it
-   was published - the live read-back is.
+1. **Read it back, field by field.** `ads_get_ad_entities` with the ids in
+   `object_ids`, asking for `effective_status`, and for ad sets `targeting`,
+   the budgets and `end_time`. `PENDING_REVIEW` or `IN_PROCESS` means Meta is
+   still reviewing; `ACTIVE` once it passes. A draft that vanished is not
+   proof it was published - the live read-back is. Then compare it with the
+   plan. With the CLI, save the read as JSON and:
+
+   ```bash
+   meta-ads-agent verify read.json --plan .meta-ads/campaigns/<slug>/plan.yaml --record <slug>
+   ```
+
+   Without it, compare every targeting key, budget and date the plan sets by
+   hand, and show the comparison. **A planned field the account does not hold
+   is a blocking error**, not a warning: an ad set planned for Feed and
+   Stories that reads back with no `publisher_platforms` is on automatic
+   placements. Report it before anything else and fix it with an edit the
+   user approves.
 2. **`ads_get_errors`** for the campaign. Report anything there verbatim.
 3. **Record it.** `meta-ads-agent record activation <slug>`, and write
    `baseline.yaml` in the campaign directory: today's date and anything Meta
    cannot give back later - for a follower goal, the Instagram follower count
    on launch day and the organic growth before it (`meta-ads-report` explains
-   why).
+   why). Record the limits and any test with its decision rule now, before
+   results exist: `record limit`, `record test`.
 4. **Set expectations.** First delivery usually shows within 24 hours of
    review; zero impressions after that is a question for `meta-ads-optimize`.
 5. **Offer the check-ins.** A look at D+1 (review passed, delivering, no
-   errors) and at D+3 (early signal, no changes during learning), scheduled if
-   the host can run tasks later - see
+   errors) and at D+3 (early signal, no changes during learning, and the
+   split by age, gender and placement), scheduled if the host can run tasks
+   later - see
    <https://github.com/bartlomiejborzucki/meta-ads-agent/blob/master/docs/reference/scheduled-reporting.md>.
+   A scheduled check-in says only what to read and where to write it; the
+   thresholds, the list of ads and the limits it judges by are read from the
+   workspace when it runs, because every decision in between makes a copy in
+   the task's text out of date.
+6. **Put the end in the calendar.** A campaign with an end date stops by
+   itself. Ask whether to extend - with an amount and a date - at least 48
+   hours before it ends. An extension is a change to the end date alone, which
+   did not restart learning on 2026-12-10; nothing else needs touching.
+
+## Adding an ad to a running ad set
+
+In draft mode a new ad staged into a live ad set carries `status: ACTIVE`, and
+publishing it as staged starts it (seen 2026-12). If it should wait: stage it,
+set `{"status": "PAUSED"}` on the draft, read it back with
+`object_state=draft`, then publish it with `publish_as_active: false`. Any ad
+set edit sends all of its ads back to review for a few minutes.
+
+Before adding at all, check the ads-per-budget heuristic in step 2: an ad
+added to a small running set rarely gets enough delivery to be judged.
 
 ## Resuming a failed build
 

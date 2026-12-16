@@ -66,7 +66,7 @@ almost every time.
 | `ads_creative_delete` | `delete`. Only a creative no ad uses. |
 | `ads_creative_update_image_elements`, `ads_creative_create_image_variations` | Meta's generative edits of an image already on the account (a seed `image_hash` is required); each result is a new image, attached to nothing and not shown in the Media Library. Rules in `meta-ads-creative` |
 | `ads_get_async_result` | Collect a job that answered `RUNNING` with a `job_id`, e.g. image variations. Never start the original tool again to check |
-| `ads_get_creatives` | List creatives, with `effective_object_story_id` and `effective_instagram_media_id` |
+| `ads_get_creatives` | List creatives, with `effective_object_story_id` and `effective_instagram_media_id`. The default fields leave out the texts: for a creative with an image per placement they are in `asset_feed_spec` - ask for it (or `body`, `title`) in `fields` (2026-12) |
 | `ads_get_creative_ads` | Which ads use a creative - check before changing one |
 | `ads_get_ad_images` | Images already uploaded - look here before asking for a file. A listing returns `hash` and `name` only; pass `hashes` for dimensions and URLs |
 | `ads_get_ad_videos` | Videos already uploaded, with processing status |
@@ -90,7 +90,7 @@ first, then pass `{"creative_id": ...}`.
 | `ads_insights_anomaly_signal` | Meta's own view of what deviated |
 | `ads_insights_auction_ranking_benchmarks` | Auction and quality ranking |
 | `ads_insights_industry_benchmark` | Ad set performance vs similar advertisers |
-| `ads_insights_performance_vs_peers` | Performance against peer advertisers |
+| `ads_insights_performance_vs_peers` | Performance against peer advertisers. Returned no data for a small PLN account in December 2026, as did the auction ranking benchmarks |
 | `ads_insights_advertiser_context` | Business/funnel summary, for optimisation-goal choice |
 | `ads_get_opportunity_score` | **Account** score 0-100 with recommendations. Not the per-campaign score Ads Manager shows - the two can differ (100 vs 53 for one campaign on 2026-11-04). |
 | `ads_account_get_activity_logs` | **Who changed what, and when** |

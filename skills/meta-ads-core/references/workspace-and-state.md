@@ -20,7 +20,7 @@ ships, so with no CLI you can write them out yourself and lose nothing.
   assets/manifest.json    local fingerprint -> remote image hash / video id
   campaigns/<slug>/
     plan.yaml             intent
-    state.json            what exists on Meta, written by `record`
+    state.json            what exists on Meta, and the run log - written by `record`
     copy.yaml             the copy variants chosen, read by `new-plan`
     creatives.json        creative detail as built
     qa.md                 preview QA notes
@@ -127,6 +127,37 @@ while building. `plan-calls` names each plan element (`campaign`,
 `api_fallback`), plan reference, parent, status at creation, and timestamp. Plus
 the current pipeline stage, any failures, and a fingerprint of the plan that
 produced it all.
+
+### The run log
+
+A campaign that is running keeps a second kind of record in the same file:
+what was changed and when, the tests with their rules, the limits, and the
+last read-back. These go through the plan-free commands, because a campaign
+changed after launch no longer matches the plan it was built from:
+
+```bash
+meta-ads-agent record change <slug> --what placements --entity <ad set id> \
+  --before automatic --after "facebook:feed, facebook:story, instagram:story" \
+  --at 2026-12-04T21:27:00+01:00 --resets-learning
+meta-ads-agent record test <slug> --name "graphic 08" --entity <ad id> \
+  --rule "3 or more orders by 2026-12-20: it runs with 07" --decide-on 2026-12-20
+meta-ads-agent record limit <slug> --name "Q1 revenue" --unit PLN \
+  --ceiling 10000 --stop-at 9000 --check-on 2027-01-08 2027-01-11
+meta-ads-agent verify read.json --plan plan.yaml --record <slug>
+```
+
+| Field | What it holds |
+| --- | --- |
+| `changes[]` | each change with the time it took effect, before and after, and whether learning restarted |
+| periods | derived, not stored: delivery split at each change, from launch - `state` lists them |
+| `tests[]` | name, ads, the decision rule written before the result, the date to decide, the outcome |
+| `limits[]` | a ceiling (revenue for the business form, a print run), where to pause short of it, check dates |
+| `readback` | from the last `verify --record`: each ad's status, each ad set's placements, end date and learning status |
+
+A scheduled check-in reads its thresholds from here and from the offer brief
+when it runs, so a decision taken since the task was written is not lost.
+With no CLI, keep the same facts in `actions.jsonl` and say the run log is not
+in state.
 
 **No secrets in state.** No tokens, no app secrets, no customer data. The
 writer scrubs them as a backstop, but they should never get that far.

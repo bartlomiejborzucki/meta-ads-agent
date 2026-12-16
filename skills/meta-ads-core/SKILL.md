@@ -61,6 +61,33 @@ without Meta's upload app (a public URL works without it).
    installed, otherwise write the files yourself from the templates in this
    skill's [assets/](assets/) directory - they are the same files.
 
+## Before a paid campaign: the numbers that judge it
+
+A cost per order means nothing without the margin it is spent from. Before
+the first sales campaign for an offer, the offer brief
+(`offers/<slug>.yaml`, template in [assets/offer.yaml](assets/offer.yaml))
+needs three things, and asking for them is part of planning:
+
+1. **`economics`** - price, every per-order cost (printing, shipping,
+   packaging) and the payment fee. Price less all of them is the margin: the
+   break-even cost per order. Mark an estimate as one and replace it once the
+   real figures exist; one campaign ran to its end with shipping and fees
+   still guessed. Offer to set `brand.yaml`'s `max_cpa_display` from it.
+2. **`ceilings`** - what caps the campaign other than money, with numbers: a
+   revenue limit for the business form (a Polish *działalność
+   nierejestrowana*, for one), a print run, a shipping deadline. For a revenue
+   limit: the headroom left, the forecast with the ads running, a hard point
+   to pause at below the limit (orders keep arriving from earlier clicks), and
+   the dates to check it. In one campaign the limit, not the ads, stopped the
+   scaling. Once the campaign exists, `meta-ads-agent record limit` keeps
+   them in its state.
+3. **`decision_rules`** - when to extend, change or end, in numbers, agreed
+   before launch. Results are then read against a rule, not against a mood.
+
+Measurement is the other pre-launch check: which system sends which event,
+what the cookie banner does to the counts, and the buyer's path on a phone.
+The `meta-ads-tracking` skill has the checklist.
+
 ## Routing: MCP first
 
 ```
@@ -138,8 +165,14 @@ the currency.
 For anything consequential:
 
 ```
-intent → plan → validate → [approval] → apply → verify → persist
+intent → plan → validate → [approval] → apply → read back → persist
 ```
+
+**Read back** means reading the objects from Meta after the write and
+comparing them with what was meant, field by field - the plan after a build,
+the earlier read after an edit (`meta-ads-agent verify` where the CLI is
+installed). A successful call is not evidence of the result. A planned value
+the account does not hold blocks everything else until the user has seen it.
 
 Write the plan to `.meta-ads/campaigns/<slug>/plan.yaml`, validate it with
 `meta-ads-agent validate-plan`, and fix every error before the first write.

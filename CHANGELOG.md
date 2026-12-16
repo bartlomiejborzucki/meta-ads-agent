@@ -7,6 +7,87 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+**What a running sales campaign taught.** `MIGRATION: none required`. From a
+book presale run 2026-11-30 to 2026-12-16 through Meta's MCP on a PLN account,
+with draft mode on: 599.64 PLN spent, 19 shop orders. The Meta behaviour below
+was seen there ("2026-12"); nothing else has been run against a live account.
+
+### Added
+
+- **`verify`** compares objects read back from Meta with what was meant.
+  `--plan`: every value the plan sets (the arguments `plan-calls` would send)
+  must be on the account, and a planned field Meta does not hold is an error.
+  The case: an ad set planned for Feed and Stories was built with no
+  `publisher_platforms`, and delivered on automatic placements - profile
+  feeds, Reels, Explore, Threads - for four days. `--before` with
+  `--intended`: after an edit, only the named fields may differ, because
+  `targeting` replaces the whole spec. Values compare as values (`"4000"` is
+  `4000`, list order is ignored); keys Meta adds on its own are not
+  differences. `--record SLUG` keeps the read - ad statuses, placements, end
+  dates, learning status - in state.
+- **The run log**, in `state.json`: `record change` (what, on which object,
+  before and after, when, whether learning restarted), `record test` (the
+  decision rule, set before the result; a changed rule is refused) and
+  `record limit` (a ceiling, the point to pause short of it, check dates).
+  They read the state alone, not the plan, since a campaign changed after
+  launch no longer matches its plan. `state` shows them and the **periods**
+  between changes (`--json` key `periods`). A state file that uses them is not
+  readable by 1.7.0 or earlier.
+- **Offer brief:** `economics` (price, per-order costs, fee: the margin, which
+  is the break-even cost per order), `ceilings` and `decision_rules`.
+  `new-plan` prints the margin, or says the brief has no economics.
+- **Plan:** `expires` on a copy variant, the day a dated sentence ("ships by
+  15 December") stops being true; `validate-plan` warns from that day
+  (`copy.expired`). A plan that uses it is not readable by 1.7.0 or earlier.
+- **`brand.yaml`:** `utm.id`, for `utm_id={{campaign.id}}`. The template
+  shows the parameters that let a shop tell ad orders from organic ones.
+
+### Changed
+
+- **Skills**, the lessons with their numbers:
+  - read back after every build and edit, field by field; a missing planned
+    field blocks; placements are written in the plan, never implied by a name
+    (`meta-ads-core`, `meta-ads-campaign`, safety policy);
+  - for a sale, the shop's orders from the ads are the measure, beside Meta's
+    purchases (5 against 3 in the first days); reach and frequency since
+    launch; results read in periods between changes (`meta-ads-report`);
+  - the brief's numbers before launch: margin, ceilings such as a revenue
+    limit for the business form, decision rules (`meta-ads-core`);
+  - *heuristic:* up to about 100 PLN a day, at most two ads in an ad set; a
+    new graphic tested alone; a second working graphic before more budget
+    (`meta-ads-campaign`, `meta-ads-creative`, scale readiness);
+  - proof, product and price first (13 orders at ~31 PLN against 2 at
+    ~65 PLN); dated sentences carry an expiry (`meta-ads-creative`);
+  - a gap without orders judged by arithmetic; one change per reading, none
+    undone within 72 hours; "learning limited" described as information
+    (`meta-ads-optimize`);
+  - a pre-launch measurement check: who sends which event, one purchase per
+    order, the cookie banner as a period boundary, in-app browsers past the
+    bot filter, the path on a phone (`meta-ads-tracking`);
+  - D+3 split by age, gender and placement; scheduled check-ins read their
+    rules from the workspace when they run; the question about extending at
+    least 48 hours before the end (`meta-ads-campaign`, `meta-ads-report`);
+  - the Stories offer ends by about 76% of the height, starts below about
+    14%; `&amp;` in a preview URL; preview the creative after a swap
+    (`meta-ads-preview`).
+- **`meta-errors.md` and the safety policy** record MCP behaviour that looks
+  like an error: a new ad staged into a live ad set reads `ACTIVE`; a pause
+  applies live with nothing to publish; resuming a paused live ad is
+  `ads_activate_entity` without `object_ids`; any ad set edit sends its ads
+  to review; an end-date change kept learning and a placement change reset
+  it; `learning_stage_info.status = FAIL` is "learning limited"; texts of a
+  per-placement creative are in `asset_feed_spec`; a day's spend above the
+  daily budget is weekly pacing; the peer and auction-ranking benchmarks
+  returned nothing.
+
+### Not verified
+
+- Whether Meta lists publisher platforms in the targeting of an ad set on
+  automatic placements. `verify` shows placement keys on such an ad set as a
+  warning, not an error, until that is known.
+- `verify`'s input shapes beyond what the tests build: it accepts one object,
+  a list, `{"data": [...]}`, or lists under `campaigns` / `ad_sets` / `ads`.
+
 ## [1.7.0] - 2026-12-09
 
 ### Security

@@ -47,6 +47,12 @@ One measured case (2026-11-03): karaoke-style captions burned into a Reel at
 button in the Reels preview. Lower-third captions are the first thing to
 check in a screenshot of the preview.
 
+A second, for a Stories image with a button (2026-12): Meta's button began at
+about 79% of the frame height, so the offer - price, date, the last line that
+matters - has to end by about **76%**; the top is clear of the profile row
+from about **14%**. Whoever makes 9:16 graphics can check those two lines
+before upload; the screenshot of the preview is still the evidence.
+
 ## Text truncation
 
 Primary text truncates with a "see more" affordance, and the cut lands earlier

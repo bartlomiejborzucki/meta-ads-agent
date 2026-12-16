@@ -40,3 +40,31 @@ restrictions:
 
 cta: SIGN_UP
 creative_notes: Screen recordings of the product beat stock photography for this audience.
+
+# --- Before a paid campaign: what one order earns, what caps it, what decides it.
+# Without these there is nothing to judge a cost per order against. Delete
+# the block for a free offer.
+
+# Per order, in one currency. Margin = price - costs - fee: the most one order
+# can cost to win. Name an estimate as one, and replace it with the real
+# figure once the first invoices are in.
+economics:
+  currency: PLN
+  price: 55
+  costs:
+    printing: 14.20
+    shipping (estimate): 9.99
+  fee_pct: 1.9                  # payment or marketplace commission, % of price
+
+# What stops the campaign other than money, each with its number: a revenue
+# limit for the business form, a print run, a shipping deadline.
+ceilings:
+  - "Revenue limit for the quarter: 10,000 PLN, about 3,500 PLN of it left; pause the ads at 9,000"
+  - "Print run: 300 copies"
+
+# Written before launch, in numbers: when to extend, change or end. Reports
+# read these instead of inventing a threshold after the result.
+decision_rules:
+  - "Cost per shop order up to 33 PLN over 3 days: extend, budget +20 PLN/day"
+  - "Above 45 PLN over 3 days with 300+ link clicks: change the graphic, not the audience"
+  - "No order in 48 h: check the checkout on a phone before touching the ads"

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "version": "1.7.0",
   "payload_root": "skills",
-  "digest": "d83011607fcb93083d11bda3a31b7e1649592c35bfef750829558bafdaf1bee7",
+  "digest": "e0c6a32818d434de2b543d175805ee40767318941f1cc95fac47959bea23c8c2",
   "skills": [
     "meta-ads-audiences",
     "meta-ads-audit",
@@ -47,8 +47,8 @@
     },
     {
       "path": "meta-ads-campaign/SKILL.md",
-      "sha256": "ea42965ab6a72996b66fe0cb2c18b06f22acef4cbf2a5eade42a5fe0ef1bb551",
-      "size": 26082
+      "sha256": "75f573184e39a4fda37e453ec9651bcb6e73b5826b695a1abc300bad288eefda",
+      "size": 29327
     },
     {
       "path": "meta-ads-campaign/assets/campaign-plan.yaml",
@@ -87,8 +87,8 @@
     },
     {
       "path": "meta-ads-core/SKILL.md",
-      "sha256": "7e7bbce5aa459092fc2aea31fe876568fdb7106ea9ccd1baa8b0a94ae2e22da8",
-      "size": 12792
+      "sha256": "c685c893821b6e1fefa5b566fa0f1466ee8d8ef80bad963cb0731037b6cfbf8c",
+      "size": 14768
     },
     {
       "path": "meta-ads-core/assets/account.yaml",
@@ -97,13 +97,13 @@
     },
     {
       "path": "meta-ads-core/assets/brand.yaml",
-      "sha256": "90bfb91cefe2ecd1cd45817b50ad4faad009c002cf2de557a5358a2bce4285d9",
-      "size": 5380
+      "sha256": "5cca95f616ea4a4f27f0de7d65afb7d194689c9c4338874c4979c4e31f59ba40",
+      "size": 5946
     },
     {
       "path": "meta-ads-core/assets/offer.yaml",
-      "sha256": "6505dfb652a11cffd4e25cd85077b82548242a5b7d99a7ccdbb4ff3d1eddb382",
-      "size": 1638
+      "sha256": "57774295fc5e7f8aa891333c53d950dd08d06f375f3ed4b915e0866cd806a6ba",
+      "size": 2884
     },
     {
       "path": "meta-ads-core/assets/voice.md",
@@ -122,28 +122,28 @@
     },
     {
       "path": "meta-ads-core/references/mcp-tool-map.md",
-      "sha256": "178e034ef6ef5f6557340a59b31f96144ad02e9169f7551677f3c1f60ef54228",
-      "size": 14571
+      "sha256": "f37d1b0eec890e1a59b5864fc7dfb250de212f2cb22832bf9e74475f4b441bce",
+      "size": 14839
     },
     {
       "path": "meta-ads-core/references/meta-errors.md",
-      "sha256": "eb67f4b2903a00be6d7173d0856413ebd9711b6d173e790c4b208970f4eef8f3",
-      "size": 6849
+      "sha256": "0e7df8cdb8aac5ebb26c3935743556a0df3f591d029304a61b003f86f91b44c4",
+      "size": 9311
     },
     {
       "path": "meta-ads-core/references/safety-policy.md",
-      "sha256": "0f390be02863c2607f91fc0e88756cb7548af76e58bda1d30af10dc3355057aa",
-      "size": 9762
+      "sha256": "43fadc09fff8e4bc6eb6033d7abfe2d4a26e5a70ece6dfb164baa6a8518ca2ae",
+      "size": 11169
     },
     {
       "path": "meta-ads-core/references/workspace-and-state.md",
-      "sha256": "48e3733ce8d121886aace3e2531b4963da17b3687fb81bf19686353efff3d05a",
-      "size": 8233
+      "sha256": "68af7beb57b7b3548c8b6c3ce812b02cda439f1a684a6ccd18cb4ce2347ba811",
+      "size": 9967
     },
     {
       "path": "meta-ads-creative/SKILL.md",
-      "sha256": "4f1e40cd64caf4e639a2f2aec408a9579e02eab2c92f64a3b2ac46eb386a13b1",
-      "size": 12113
+      "sha256": "3d6088cb4153b434cc5298c734ae891e5b643ea01d327bcaf6e812c5262991f1",
+      "size": 14342
     },
     {
       "path": "meta-ads-creative/references/angles-and-copy.md",
@@ -162,8 +162,8 @@
     },
     {
       "path": "meta-ads-optimize/SKILL.md",
-      "sha256": "de13316c2fbb5c3729880f22e318c958cf7834f0626bf720d773cf792bf35c6a",
-      "size": 12899
+      "sha256": "2a9a952ff1a2aace57a282bc316754d48e27d52f74e38f51e65a7534d74e3e37",
+      "size": 16230
     },
     {
       "path": "meta-ads-optimize/references/diagnosis-playbook.md",
@@ -177,23 +177,23 @@
     },
     {
       "path": "meta-ads-optimize/references/scale-readiness.md",
-      "sha256": "0d4c801a0c312cd7a7c675e7c3141b4e81d7c34e5c8203f04959e8f12dd2d837",
-      "size": 2818
+      "sha256": "ecf5006871e334a05bb77d2e03cd93be03c3f6b2bccf3bcc600ea51ec5dad956",
+      "size": 3456
     },
     {
       "path": "meta-ads-preview/SKILL.md",
-      "sha256": "f4226cce5a4d50868551d64a8531bd82843a9bb8b948b04c9e5f7131281ed609",
-      "size": 9569
+      "sha256": "59761ef0b08622f9f5c80583515d27d3bfcdf26fbcd63cdc413ab0c2565686b8",
+      "size": 10022
     },
     {
       "path": "meta-ads-preview/references/placement-qa.md",
-      "sha256": "e70352730692e570338b57e80486180dc3e6ae6b1b09953ef48c0aa4d631d04f",
-      "size": 4834
+      "sha256": "c47b78006b4bef33f33d30987b186c69e6f1928880294f6c6d5bc1ee698f7e47",
+      "size": 5208
     },
     {
       "path": "meta-ads-report/SKILL.md",
-      "sha256": "11e9a8dbe56a1e400d2af26c9bfda6024cbcad802cfdc8e929d04ac09d6ab62c",
-      "size": 10333
+      "sha256": "44197dc643fab1872e4983f3ffdac089c751f369b4af953599f447827c7ffc7a",
+      "size": 13476
     },
     {
       "path": "meta-ads-report/references/metrics-and-comparisons.md",
@@ -207,8 +207,8 @@
     },
     {
       "path": "meta-ads-tracking/SKILL.md",
-      "sha256": "cc49b2fa9bd4302649e3eeaec96450bc8da2a3d6d96426393e47dbd89f3c6659",
-      "size": 9834
+      "sha256": "a4798ce198a1bdf3c8cf537f999cddf3e3632cad0e0fce53d82c65a156524620",
+      "size": 11707
     },
     {
       "path": "meta-ads-tracking/references/signal-quality.md",
