@@ -34,6 +34,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Locked dependencies upgraded (`uv lock --upgrade`): pydantic 2.14.4,
   pydantic-core 2.50.5, PyYAML 6.0.5; dev tools pytest 9.2.0, ruff 0.17.7,
   mypy 2.5.0, coverage 7.18.0. Declared ranges are unchanged.
+- CI actions, still pinned by commit: `actions/checkout` 7.0.1,
+  `astral-sh/setup-uv` 10.4.2, `actions/upload-artifact` 7.0.2,
+  `actions/download-artifact` 8.0.2, `actions/setup-node` 7.2.0. Supersedes
+  Dependabot's #7-#11.
 
 ### Verified
 
