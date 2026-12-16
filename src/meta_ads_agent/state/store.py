@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as _dt
 import hashlib
 import json
 import os
@@ -201,6 +202,11 @@ class StateStore:
         state.record_failure(failure)
         self._flush(state)
 
+    def flush(self, state: CampaignState) -> None:
+        """Save a change to the run log - changes, tests, limits, the last read-back."""
+        state.updated_at = _dt.datetime.now(_dt.UTC)
+        self._flush(state)
+
     def _flush(self, state: CampaignState) -> None:
         """Save *state* without discarding what another process saved meanwhile.
 
@@ -315,4 +321,16 @@ def _merge_from_disk(state: CampaignState, disk: CampaignState) -> list[str]:
         state.stage = disk.stage
     if disk.activated and not state.activated:
         state.activated, state.activated_at = True, disk.activated_at
+    # The run log: a change either session recorded happened. A test or a
+    # limit is one per name, and this session's copy is the newer edit.
+    for change in disk.changes:
+        if change not in state.changes:
+            state.changes.append(change)
+    state.changes.sort(key=lambda c: c.at)
+    for attr in ("tests", "limits"):
+        mine = getattr(state, attr)
+        names = {item.name for item in mine}
+        mine.extend(item for item in getattr(disk, attr) if item.name not in names)
+    if disk.readback and (state.readback is None or disk.readback.read_at > state.readback.read_at):
+        state.readback = disk.readback
     return conflicts

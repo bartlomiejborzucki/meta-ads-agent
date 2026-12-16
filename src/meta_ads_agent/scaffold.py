@@ -319,7 +319,35 @@ def scaffold_plan(
     rendered = render_plan(draft, brand, tz=tz)
     if len(ads) > 1:
         notes.append(f"{len(ads)} ads in one ad set, sharing its budget")
+    if offer is not None:
+        notes.append(_economics_note(offer, code, brand))
     return Scaffold(rendered.document, r.sources, notes)
+
+
+def _economics_note(offer: Offer, currency: str, brand: BrandConfig | None) -> str:
+    """The margin per order, which is the break-even cost per order - or that it is unknown."""
+    economics = offer.economics
+    if economics is None:
+        return (
+            "the offer brief has no economics (price, per-order costs, fee), so there is no "
+            "break-even cost per order to judge results against: add them to the offer"
+        )
+    costs = " - ".join(f"{amount} {name}" for name, amount in economics.costs.items())
+    working = f"{economics.price}" + (f" - {costs}" if costs else "")
+    if economics.fee_pct:
+        working += f" - {economics.fee} fee ({economics.fee_pct}%)"
+    note = (
+        f"margin per order {economics.margin} {economics.currency} ({working}): the "
+        "break-even cost per order"
+    )
+    if economics.currency != currency:
+        note += f". The plan bills in {currency}, so convert before comparing"
+    ceiling = brand.thresholds.max_cpa_display if brand else None
+    if ceiling is None:
+        note += "; brand.yaml sets no max_cpa_display"
+    else:
+        note += f"; brand.yaml max_cpa_display is {ceiling}"
+    return note
 
 
 def _only(values: list[str]) -> str | None:

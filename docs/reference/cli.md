@@ -276,6 +276,12 @@ meta-ads-agent record stage SLUG validated|previewed|qa_passed|awaiting_approval
 meta-ads-agent record failure SLUG --stage STAGE --message TEXT [--code N]
   [--subcode N] [--plan-ref REF] [--retry-safe] [--json]
 meta-ads-agent record activation SLUG [--json]
+meta-ads-agent record change SLUG --what TEXT [--entity ID] [--before V] [--after V]
+  [--at TIME] [--resets-learning | --keeps-learning] [--note TEXT] [--json]
+meta-ads-agent record test SLUG --name NAME [--rule TEXT] [--entity ID ...]
+  [--decide-on DATE] [--started-at TIME] [--outcome TEXT] [--json]
+meta-ads-agent record limit SLUG --name NAME [--ceiling N] [--stop-at N] [--unit U]
+  [--check-on DATE ...] [--note TEXT] [--json]
 ```
 
 Writes what happened on Meta into `campaigns/<slug>/state.json`, through the
@@ -299,9 +305,64 @@ It calls nothing - the agent's MCP calls act, this records.
   the next step is to query Meta.
 - **activation** - the campaign was published or activated.
 
+Three more record a campaign **while it runs**. They read and write the state
+alone, not the plan: a campaign changed after launch no longer matches the plan
+it was built from, and recording that is their purpose.
+
+- **change** - what was changed (`--what placements`), on which object, the
+  values before and after, and when it took effect (`--at`, with a UTC offset;
+  default now). `--resets-learning` or `--keeps-learning` records what
+  `learning_stage_info` showed afterwards. `state` splits delivery into
+  **periods** at each change, and results are read within one.
+- **test** - a test with its decision rule, written before the result is in:
+  `--rule "3 or more orders by 20.12: it starts with 07"`, `--decide-on`, the
+  ads in it. The same `--name` later takes `--outcome`. A different rule for an
+  existing test is refused (exit 1): changing the rule after the result is a
+  new test.
+- **limit** - a ceiling the campaign must not push the business past - a
+  revenue limit for the business form, a print run - with `--stop-at`, where
+  the ads are paused short of it, and the dates to read it on. The same
+  `--name` updates it. A `--stop-at` above the ceiling is refused.
+
 Exit 1 when the plan changed after objects were created, or another id is
 already recorded for that element; exit 2 for bad input, or no workspace or
-plan for that slug.
+plan (state, for the three above) for that slug.
+
+## verify
+
+```bash
+meta-ads-agent verify READ.json --plan PLAN [--account-file F] [--record SLUG] [--json]
+meta-ads-agent verify AFTER.json --before BEFORE.json [--intended FIELDS]
+  [--record SLUG] [--json]
+```
+
+Compares objects read back from Meta (`ads_get_ad_entities`, saved as JSON,
+with `targeting` requested for ad sets) with what was meant to be there. It
+calls nothing. The input can be one object, a list, `{"data": [...]}`, or
+lists under `campaigns`, `ad_sets` and `ads`; `targeting` may be a JSON string.
+
+- **`--plan`**, after a build or a publish. Every value the plan sets - the
+  same arguments `plan-calls` would send: each targeting key, budgets,
+  dates, the optimisation goal, `promoted_object` - must be on the account.
+  A planned field Meta does not hold is an **error**, not a warning: an ad set
+  planned for Feed and Stories that reads back with no `publisher_platforms`
+  is delivering on automatic placements. Objects are matched by the ids in
+  state, or by name. Keys Meta adds to a targeting spec on its own are not
+  differences; placement keys on an ad set the plan leaves automatic are shown
+  as warnings.
+- **`--before`**, after an edit. `targeting` replaces the whole spec, so an
+  edit meant to change one key can drop the rest. Only the fields named in
+  `--intended` (`end_time`, `publisher_platforms`, `targeting.age_range`) may
+  differ; any other difference is an error. An intended field that did not
+  change is a warning - the edit may be staged in a draft, not yet published.
+
+Values are compared as values: `"4000"` equals `4000`, list order does not
+matter, timestamps compare as instants. `--record SLUG` keeps the read in that
+campaign's state - each ad's `effective_status`, each ad set's placements,
+`end_time` and learning status - for the next read to be compared with.
+
+Exit `0` when nothing is wrong (warnings may be shown), `1` for any error, `2`
+when an input cannot be read.
 
 ## cache-account
 
@@ -333,6 +394,9 @@ meta-ads-agent state [SLUG] [--json] [--list] [--account ACT_ID]
 Read-only and offline. Without a slug, lists campaigns. With one, shows the
 stage, every created object with its provider and status, any recorded
 failures and whether they were retry-safe, and what a resume would do next.
+For a running campaign it also shows the recorded changes, the periods between
+them (from activation; `--json` key `periods`), tests with their rules and
+outcomes, limits, and the last read-back `verify --record` kept.
 
 Exits `1` if the plan changed after objects were created - continuing would
 apply a different plan to existing structure. A plan edited before anything

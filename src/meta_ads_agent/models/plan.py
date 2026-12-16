@@ -323,6 +323,13 @@ class CopyVariant(StrictModel):
     headline: str | None = None
     description: str | None = None
     cta_type: MetaEnum | None = None
+    expires: _dt.date | None = Field(
+        default=None,
+        description=(
+            "The day a dated sentence in this copy stops being true - a shipping date, "
+            "a price deadline. The ad is paused or re-creatived by then."
+        ),
+    )
 
 
 class AssetRef(StrictModel):

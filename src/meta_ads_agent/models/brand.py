@@ -13,6 +13,7 @@ banned phrases, DSA beneficiary).
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
 
 from pydantic import Field, model_validator
@@ -52,6 +53,10 @@ class UtmConvention(StrictModel):
     campaign: str | None = "{offer}_{date}"
     content: str | None = "{variant}"
     term: str | None = None
+    id: str | None = Field(
+        default=None,
+        description="utm_id, e.g. Meta's {{campaign.id}}, joining orders to a campaign",
+    )
 
 
 class DsaDefaults(StrictModel):
@@ -189,6 +194,46 @@ class BrandConfig(StrictModel):
         return self
 
 
+class UnitEconomics(StrictModel):
+    """What one order earns before advertising, so a cost per order can be judged.
+
+    Every amount is per order, in ``currency``. The margin is plain arithmetic
+    over what the user wrote; it is only as good as the costs listed, and an
+    estimated cost should say so in its name ("shipping (estimate)").
+    """
+
+    currency: CurrencyCode
+    price: Decimal = Field(gt=0, description="What the buyer pays for one order")
+    costs: dict[str, Decimal] = Field(
+        default_factory=dict,
+        description="Per-order costs by name: printing, shipping, packaging, ...",
+    )
+    fee_pct: Decimal | None = Field(
+        default=None,
+        ge=0,
+        lt=100,
+        description="Payment or marketplace commission, as a percentage of the price",
+    )
+
+    @model_validator(mode="after")
+    def _costs_not_negative(self) -> UnitEconomics:
+        negative = [name for name, amount in self.costs.items() if amount < 0]
+        if negative:
+            raise ValueError(f"costs cannot be negative: {', '.join(negative)}")
+        return self
+
+    @property
+    def fee(self) -> Decimal:
+        fee = self.price * (self.fee_pct or Decimal(0)) / 100
+        return fee.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    @property
+    def margin(self) -> Decimal:
+        """Price less every listed cost and the fee: the most one order can cost to win."""
+        margin = self.price - sum(self.costs.values(), Decimal(0)) - self.fee
+        return margin.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 class Offer(StrictModel):
     """``.meta-ads/offers/<slug>.yaml`` - a reusable brief.
 
@@ -215,3 +260,24 @@ class Offer(StrictModel):
     )
     cta: MetaEnum | None = None
     creative_notes: str | None = None
+    economics: UnitEconomics | None = Field(
+        default=None,
+        description=(
+            "Price and per-order costs. Their difference is the margin, which is the "
+            "break-even cost per order."
+        ),
+    )
+    ceilings: list[str] = Field(
+        default_factory=list,
+        description=(
+            "What caps the campaign other than money: a revenue limit for the "
+            "business form, a print run, a shipping deadline. Each with its number."
+        ),
+    )
+    decision_rules: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Agreed before launch: when to extend, change or end, in numbers. The "
+            "report and optimise skills read these instead of inventing a threshold."
+        ),
+    )

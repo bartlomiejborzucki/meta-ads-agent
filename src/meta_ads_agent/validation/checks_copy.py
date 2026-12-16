@@ -7,12 +7,16 @@ Two different kinds of rule live here, and ADR-007 keeps them apart:
 * **Platform limits** on a multi-variant creative: how many assets and texts
   Meta's ``multi_media`` takes.
 
+And one reminder: copy the advertiser dated with ``expires`` warns once the
+date has come, because an ad keeps saying "ships by 15 December" after it.
+
 There is deliberately no character limit here. Where a placement cuts a line
 is read from the preview (``meta-ads-preview``), not from a remembered number.
 """
 
 from __future__ import annotations
 
+import datetime as _dt
 from collections.abc import Iterator
 
 from meta_ads_agent.models.brand import BrandConfig
@@ -40,8 +44,26 @@ def check_copy(
             if banned:
                 _check_banned(ad.creative, path, banned, report)
             _check_one_asset(ad.creative, path, report)
+            _check_expired(ad.creative, path, report)
             if ad.creative.mode is CreativeMode.MULTI_VARIANT:
                 _check_multi_variant(ad.creative, path, doc.campaign.objective, report)
+
+
+def _check_expired(
+    creative: CreativePlan, path: str, report: ValidationReport, today: _dt.date | None = None
+) -> None:
+    """A variant whose ``expires`` date has come says something no longer true."""
+    today = today or _dt.date.today()
+    for index, variant in enumerate(creative.variants):
+        if variant.expires is not None and variant.expires <= today:
+            report.add(
+                Severity.WARNING,
+                "copy.expired",
+                f"variant {variant.angle!r} is marked true until {variant.expires.isoformat()}, "
+                "and that day has come. Rewrite the dated sentence; a running ad with it "
+                "is paused or given a new creative.",
+                f"{path}.variants[{index}].expires",
+            )
 
 
 def _check_one_asset(creative: CreativePlan, path: str, report: ValidationReport) -> None:

@@ -28,7 +28,8 @@ So the workspace lives in your project and the plugin never writes to itself —
     <your files>          if you keep creative here
   campaigns/<slug>/
     plan.yaml             intent (drafted by new-plan, or written by hand)
-    state.json            what exists on Meta, written by `record`
+    state.json            what exists on Meta, and the run log (changes, tests, limits,
+                          last read-back), written by `record` and `verify --record`
     copy.yaml             the copy variants chosen, read by new-plan
     creatives.json        creative detail as built
     qa.md                 preview QA notes

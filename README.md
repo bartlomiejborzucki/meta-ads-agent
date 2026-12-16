@@ -306,8 +306,9 @@ the MCP. The whole reference is [cli.md](docs/reference/cli.md).
 | `duplicate-plan` | a campaign read from Meta, as a new plan to review and build PAUSED |
 | `validate-plan` | the gate before the first write |
 | `plan-calls` | the plan as the MCP calls that build it: minor units, JSON-string arguments, what is already built marked done |
-| `record` · `cache-account` | writing ids, failures and uploads into state as the build goes; saving the account facts a plan is checked against |
-| `state` | what exists on Meta for a campaign, and where a resume starts |
+| `record` · `cache-account` | writing ids, failures and uploads into state as the build goes - and a running campaign's changes, tests and limits; saving the account facts a plan is checked against |
+| `verify` | objects read back from Meta against the plan, or against the read from before an edit: a planned value the account lacks is an error |
+| `state` | what exists on Meta for a campaign, where a resume starts, and the periods between changes |
 | `report compare` · `breakdown` · `fatigue` · `pacing` · `power` | period comparisons, placements, fatigue signals, budget pacing, test sizing |
 | `capabilities` | what routes where; `--compare` checks a live session's tools against the map |
 | `install` · `upgrade` · `migrate` · `mcp-config` · `open-url` | installing and updating skills, and Codex/WSL set-up |

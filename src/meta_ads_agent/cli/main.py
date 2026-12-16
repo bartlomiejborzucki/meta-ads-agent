@@ -398,7 +398,10 @@ def _add_build_parsers(
 
     record = subparsers.add_parser(
         "record",
-        help="write an id, stage or failure from a build into campaign state",
+        help=(
+            "write a build's ids, stages and failures - or a running campaign's "
+            "changes, tests and limits - into campaign state"
+        ),
         description=(
             "Records what happened on Meta, through the state store: one writer at a "
             "time, two sessions merged rather than overwritten, ids tied to the plan "
@@ -483,7 +486,96 @@ def _add_build_parsers(
     asset.add_argument(
         "--provider", choices=("official_mcp", "api_fallback"), default="official_mcp"
     )
+
+    change = record_sub.add_parser(
+        "change",
+        parents=[common],
+        help="a change to the running campaign, so results are read in periods between changes",
+    )
+    change.add_argument(
+        "--what", required=True, help="placements, budget, end_time, ad paused, ..."
+    )
+    change.add_argument("--entity", dest="entity_id", help="the campaign, ad set or ad changed")
+    change.add_argument("--before", help="the value before, as read back")
+    change.add_argument("--after", help="the value after, as read back")
+    change.add_argument(
+        "--at",
+        help="when it took effect, with its offset: 2026-12-04T21:27:00+01:00 (default: now)",
+    )
+    learning = change.add_mutually_exclusive_group()
+    learning.add_argument(
+        "--resets-learning",
+        dest="resets_learning",
+        action="store_const",
+        const=True,
+        help="learning_stage_info read afterwards shows learning restarted",
+    )
+    learning.add_argument(
+        "--keeps-learning",
+        dest="resets_learning",
+        action="store_const",
+        const=False,
+        help="learning_stage_info read afterwards shows it did not",
+    )
+    change.add_argument("--note")
+
+    test = record_sub.add_parser(
+        "test",
+        parents=[common],
+        help="a test and the rule that decides it, written before the result; later its outcome",
+    )
+    test.add_argument("--name", required=True, help="the test's name; an existing name is updated")
+    test.add_argument("--rule", help="what result leads to which decision: '3+ orders: keep 08'")
+    test.add_argument(
+        "--entity", dest="entities", action="append", help="an ad or ad set in the test (repeat)"
+    )
+    test.add_argument("--decide-on", help="the date the rule is applied (YYYY-MM-DD)")
+    test.add_argument("--started-at", help="when it started, with its offset (default: now)")
+    test.add_argument("--outcome", help="what happened, once the rule has been applied")
+
+    limit = record_sub.add_parser(
+        "limit",
+        parents=[common],
+        help="a ceiling the campaign must not cross, and where to pause short of it",
+    )
+    limit.add_argument(
+        "--name", required=True, help="e.g. 'Q1 revenue'; an existing name is updated"
+    )
+    limit.add_argument("--ceiling", type=float, help="the limit itself")
+    limit.add_argument(
+        "--stop-at", type=float, help="pause the ads here, below the ceiling, for orders in transit"
+    )
+    limit.add_argument("--unit", help="PLN, copies, ...")
+    limit.add_argument(
+        "--check-on", nargs="+", metavar="DATE", help="dates to read it on (YYYY-MM-DD)"
+    )
+    limit.add_argument("--note")
     record.set_defaults(record_help=record.print_help)
+
+    verify = subparsers.add_parser(
+        "verify",
+        help="compare what Meta holds with the plan, or with a read from before an edit",
+        description=(
+            "Reads ads_get_ad_entities output saved as JSON (ad sets with targeting). "
+            "With --plan: every value the plan sets must be on the account - a planned "
+            "field Meta does not hold is an error. With --before: only the fields named in "
+            "--intended may differ, because targeting replaces the whole spec. Calls nothing."
+        ),
+    )
+    verify.add_argument("read", help="the read after the build or edit (JSON)")
+    verify.add_argument("--plan", dest="plan_path", help="the plan the objects were built from")
+    verify.add_argument("--before", dest="before_path", help="the same read, from before the edit")
+    verify.add_argument(
+        "--intended",
+        help="comma-separated fields the edit was meant to change: end_time,publisher_platforms",
+    )
+    verify.add_argument("--account-file", help="cached account facts (default: workspace)")
+    verify.add_argument(
+        "--record",
+        metavar="SLUG",
+        help="keep statuses, placements, end dates and learning status in this campaign's state",
+    )
+    verify.add_argument("--json", action="store_true")
 
     cache = subparsers.add_parser(
         "cache-account",
@@ -905,6 +997,19 @@ def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.command == "report":
         return _dispatch_report(args, parser)
 
+    if args.command == "verify":
+        from meta_ads_agent.cli.verify_cmd import run_verify
+
+        return run_verify(
+            args.read,
+            plan_path=args.plan_path,
+            before_path=args.before_path,
+            intended=args.intended,
+            account_path=args.account_file,
+            record=args.record,
+            as_json=args.json,
+        )
+
     if args.command == "state":
         from meta_ads_agent.cli.state_cmd import run_state
 
@@ -959,6 +1064,40 @@ def _dispatch_record(args: argparse.Namespace) -> int:
             video_id=args.video_id,
             plan_ref=args.plan_ref,
             provider=args.provider,
+            as_json=args.json,
+        )
+    if what == "change":
+        return record_cmd.run_record_change(
+            args.slug,
+            what=args.what,
+            entity_id=args.entity_id,
+            before=args.before,
+            after=args.after,
+            at=args.at,
+            resets_learning=args.resets_learning,
+            note=args.note,
+            as_json=args.json,
+        )
+    if what == "test":
+        return record_cmd.run_record_test(
+            args.slug,
+            name=args.name,
+            rule=args.rule,
+            entities=args.entities,
+            decide_on=args.decide_on,
+            started_at=args.started_at,
+            outcome=args.outcome,
+            as_json=args.json,
+        )
+    if what == "limit":
+        return record_cmd.run_record_limit(
+            args.slug,
+            name=args.name,
+            ceiling=args.ceiling,
+            stop_at=args.stop_at,
+            unit=args.unit,
+            check_on=args.check_on,
+            note=args.note,
             as_json=args.json,
         )
     args.record_help()

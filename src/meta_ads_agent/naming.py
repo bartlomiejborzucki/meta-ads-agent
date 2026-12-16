@@ -42,7 +42,7 @@ TOKENS = ("brand", "objective", "offer", "date", "audience", "variant")
 # A `{token}` placeholder, as opposed to literal braces a user might want.
 _PLACEHOLDER = re.compile(r"\{[a-z_]+\}")
 
-_UTM_FIELDS = ("source", "medium", "campaign", "content", "term")
+_UTM_FIELDS = ("source", "medium", "campaign", "content", "term", "id")
 
 
 # Meta's own dynamic URL parameters, e.g. ``utm_content={{ad.name}}``. Meta

@@ -142,6 +142,103 @@ class Failure(StrictModel):
     plan_ref: str | None = None
 
 
+class Change(StrictModel):
+    """One change made to a running campaign, with the time it took effect.
+
+    Results are read in the periods between changes: a cost per order that
+    mixes the days before a placement change with the days after it describes
+    neither setup.
+    """
+
+    at: _dt.datetime = Field(default_factory=lambda: _dt.datetime.now(_dt.UTC))
+    what: str = Field(min_length=1, description="e.g. placements, budget, end_time, ad paused")
+    entity_id: str | None = Field(default=None, description="The campaign, ad set or ad changed")
+    before: str | None = None
+    after: str | None = None
+    resets_learning: bool | None = Field(
+        default=None,
+        description="Whether Meta restarted learning, from learning_stage_info read after it",
+    )
+    note: str | None = None
+
+    @model_validator(mode="after")
+    def _when_is_unambiguous(self) -> Change:
+        if self.at.tzinfo is None:
+            raise ValueError(
+                f"the time of a change needs a UTC offset ({self.at.isoformat()}+01:00, say): "
+                "without one, a period boundary is off by the account's timezone"
+            )
+        return self
+
+
+class Period(StrictModel):
+    """A stretch of delivery with no recorded change inside it. Derived, never stored."""
+
+    start: _dt.datetime
+    end: _dt.datetime | None = Field(default=None, description="None while it is still running")
+    opened_by: str = Field(description="launch, or the change that started it")
+
+
+class CampaignTest(StrictModel):
+    """A test with its decision rule, written down before the result is known."""
+
+    name: str = Field(min_length=1)
+    started_at: _dt.datetime = Field(default_factory=lambda: _dt.datetime.now(_dt.UTC))
+    entities: list[str] = Field(default_factory=list, description="The ads or ad sets tested")
+    rule: str = Field(
+        min_length=1, description="What result leads to which decision, e.g. '3+ orders: keep'"
+    )
+    decide_on: _dt.date | None = None
+    outcome: str | None = None
+
+
+class Limit(StrictModel):
+    """A ceiling the campaign must not push the business past.
+
+    A revenue limit for the business form, a print run: ``ceiling`` is the
+    limit itself, ``stop_at`` the point at which the ads are paused, below it,
+    so orders still arriving from earlier clicks do not cross it.
+    """
+
+    name: str = Field(min_length=1)
+    ceiling: float | None = Field(default=None, gt=0)
+    stop_at: float | None = Field(default=None, gt=0)
+    unit: str | None = Field(default=None, description="PLN, copies, ...")
+    check_on: list[_dt.date] = Field(default_factory=list)
+    note: str | None = None
+
+    @model_validator(mode="after")
+    def _stop_below_ceiling(self) -> Limit:
+        if self.ceiling is not None and self.stop_at is not None and self.stop_at > self.ceiling:
+            raise ValueError(
+                f"stop_at ({self.stop_at}) is above the ceiling ({self.ceiling}): the ads "
+                "would still run past the limit"
+            )
+        return self
+
+
+class Readback(StrictModel):
+    """What Meta reported the last time the live objects were read back.
+
+    A snapshot for the next read to compare with, not a source of truth:
+    Meta is authoritative, and this is out of date the moment anyone edits
+    the campaign.
+    """
+
+    read_at: _dt.datetime = Field(default_factory=lambda: _dt.datetime.now(_dt.UTC))
+    ads_status: dict[str, str] = Field(
+        default_factory=dict, description="ad id -> effective_status"
+    )
+    placements: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="ad set id -> ['automatic'], or platform:position pairs",
+    )
+    end_time: dict[str, str] = Field(default_factory=dict, description="ad set id -> end_time")
+    learning: dict[str, str] = Field(
+        default_factory=dict, description="ad set id -> learning_stage_info.status"
+    )
+
+
 class CampaignState(StrictModel):
     """``.meta-ads/campaigns/<slug>/state.json``."""
 
@@ -164,6 +261,12 @@ class CampaignState(StrictModel):
     activated: bool = False
     activated_at: _dt.datetime | None = None
     notes: str | None = None
+    # Running the campaign, after the build. Written by `record change`,
+    # `record test`, `record limit` and `verify --record`.
+    readback: Readback | None = None
+    changes: list[Change] = Field(default_factory=list)
+    tests: list[CampaignTest] = Field(default_factory=list)
+    limits: list[Limit] = Field(default_factory=list)
 
     # -- queries -----------------------------------------------------------
     def by_type(self, object_type: ObjectType) -> list[CreatedObject]:
@@ -186,6 +289,24 @@ class CampaignState(StrictModel):
 
     def is_complete_through(self, stage: Stage) -> bool:
         return stage_order(self.stage) >= stage_order(stage)
+
+    def periods(self) -> list[Period]:
+        """Delivery split at each recorded change, from launch to now.
+
+        Starts at activation, or at the first change when the launch time is
+        not recorded. Changes before launch do not open a period.
+        """
+        periods: list[Period] = []
+        if self.activated_at is not None:
+            periods.append(Period(start=self.activated_at, opened_by="launch"))
+        for change in sorted(self.changes, key=lambda c: c.at):
+            if periods and change.at <= periods[-1].start:
+                continue
+            if periods:
+                periods[-1].end = change.at
+            label = change.what + (f" on {change.entity_id}" if change.entity_id else "")
+            periods.append(Period(start=change.at, opened_by=label))
+        return periods
 
     def resume_from(self) -> Stage | None:
         """The first stage still to do, or None when the pipeline is finished."""

@@ -12,7 +12,7 @@ import contextlib
 from meta_ads_agent.api.client import normalise_account_id
 from meta_ads_agent.cli.output import echo, emit_json, fail, heading, warn
 from meta_ads_agent.errors import MetaAdsAgentError
-from meta_ads_agent.models.state import Stage, stage_order
+from meta_ads_agent.models.state import CampaignState, Stage, stage_order
 from meta_ads_agent.state.store import StateStore, fingerprint_matches
 from meta_ads_agent.workspace import Workspace
 
@@ -107,6 +107,11 @@ def run_state(
                 ],
                 "resume_from": resume.value if resume else None,
                 "resume_action": _RESUME_HINTS.get(state.stage) if resume else None,
+                "changes": [c.model_dump(mode="json", exclude_none=True) for c in state.changes],
+                "periods": [p.model_dump(mode="json") for p in state.periods()],
+                "tests": [t.model_dump(mode="json", exclude_none=True) for t in state.tests],
+                "limits": [x.model_dump(mode="json", exclude_none=True) for x in state.limits],
+                "readback": (state.readback.model_dump(mode="json") if state.readback else None),
             }
         )
         return 1 if plan_drift else 0
@@ -139,6 +144,8 @@ def run_state(
         echo("")
         echo("  A write marked NOT retry-safe may have partially applied. Query")
         echo("  Meta for the object before attempting it again.")
+
+    _run_log(state)
 
     heading("Resume")
     if plan_drift:
@@ -207,3 +214,51 @@ def _list(workspace: Workspace, store: StateStore, *, as_json: bool, account: st
     echo("")
     echo("  Detail:  meta-ads-agent state <slug>")
     return 0
+
+
+def _run_log(state: CampaignState) -> None:
+    """Changes, the periods between them, tests, limits and the last read-back."""
+    if state.changes:
+        heading(f"Changes ({len(state.changes)})")
+        for change in state.changes:
+            where = f" on {change.entity_id}" if change.entity_id else ""
+            values = f": {change.before or '?'} -> {change.after or '?'}"
+            values = values if change.before or change.after else ""
+            learning = {True: "  (learning restarted)", False: "  (learning kept)"}.get(
+                change.resets_learning,  # type: ignore[arg-type]
+                "",
+            )
+            echo(f"  {change.at:%Y-%m-%d %H:%M %z}  {change.what}{where}{values}{learning}")
+    periods = state.periods()
+    if periods:
+        heading(f"Periods ({len(periods)})")
+        for period in periods:
+            end = f"{period.end:%Y-%m-%d %H:%M %z}" if period.end else "now"
+            echo(f"  {period.start:%Y-%m-%d %H:%M %z} -> {end}   after {period.opened_by}")
+        echo("  Read results within a period; a number spanning a change describes neither side.")
+    if state.tests:
+        heading(f"Tests ({len(state.tests)})")
+        for test in state.tests:
+            due = f", decide on {test.decide_on.isoformat()}" if test.decide_on else ""
+            echo(f"  {test.name}: {test.rule}{due}")
+            if test.outcome:
+                echo(f"    outcome: {test.outcome}")
+    if state.limits:
+        heading(f"Limits ({len(state.limits)})")
+        for limit in state.limits:
+            unit = f" {limit.unit}" if limit.unit else ""
+            stop = f", pause at {limit.stop_at}{unit}" if limit.stop_at is not None else ""
+            ceiling = f" ceiling {limit.ceiling}{unit}" if limit.ceiling is not None else ""
+            checks = ", ".join(d.isoformat() for d in limit.check_on)
+            echo(f"  {limit.name}:{ceiling}{stop}" + (f"; check {checks}" if checks else ""))
+    if state.readback:
+        rb = state.readback
+        heading(f"Last read-back ({rb.read_at:%Y-%m-%d %H:%M} UTC)")
+        for ad_set, placements in rb.placements.items():
+            echo(f"  ad set {ad_set}: {', '.join(placements)}")
+        for ad_set, end in rb.end_time.items():
+            echo(f"  ad set {ad_set} ends {end}")
+        for ad_set, learning in rb.learning.items():
+            echo(f"  ad set {ad_set} learning: {learning}")
+        for ad, status in rb.ads_status.items():
+            echo(f"  ad {ad}: {status}")
