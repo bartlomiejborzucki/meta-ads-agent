@@ -7,6 +7,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-16
+
 **What a running sales campaign taught.** `MIGRATION: none required`. From a
 book presale run 2026-11-30 to 2026-12-16 through Meta's MCP on a PLN account,
 with draft mode on: 599.64 PLN spent, 19 shop orders. The Meta behaviour below
@@ -1255,7 +1257,8 @@ through `ads_experiment_*`. Multi-account workflows. Scheduled reporting.
 **Ongoing.** Shrinking the fallback. Every capability Meta adds to its official
 MCP is one we delete.
 
-[Unreleased]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/bartlomiejborzucki/meta-ads-agent/compare/v1.5.0...v1.5.1
